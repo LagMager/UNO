@@ -473,6 +473,7 @@ func _process(delta: float) -> void:
 	_clip_time += delta * _anim.speed_scale
 	_time += delta
 	_place_props()
+	_apply_stage_hidden()
 	_update_camera(delta)
 	_update_lamp(delta)
 	_update_wild(delta)
@@ -1352,6 +1353,7 @@ func rival_settle() -> void:
 
 
 func rival_reset() -> void:
+	stage_reset()
 	wild_clear()
 	hidden_hand_index = -1
 	_eye_open = 1.0
@@ -2042,7 +2044,7 @@ func _update_fx(delta: float) -> void:
 	m.set_shader_parameter("aberration", _fx["aberration"] + sick * 0.004)
 	m.set_shader_parameter("desaturate", clampf(_fx["desaturate"] + _danger * 0.45, 0.0, 1.0))
 	m.set_shader_parameter("flash", _fx["flash"])
-	m.set_shader_parameter("blackout", _fx["blackout"])
+	m.set_shader_parameter("blackout", clampf(_fx["blackout"] + _stage_dark, 0.0, 1.0))
 	m.set_shader_parameter("wobble", _fx["wobble"] + sick * 0.25)
 	_roll = lerpf(_roll, 0.0, 1.0 - exp(-delta * 1.2))
 
@@ -2296,3 +2298,126 @@ func _puff() -> void:
 	p.global_position = (_skeleton.global_transform * _skeleton.get_bone_global_pose(head)) * Vector3(0.0, 0.03, 0.12)
 	p.emitting = true
 	get_tree().create_timer(3.2).timeout.connect(p.queue_free)
+
+
+# ------------------------------------------------------------------ cutscene staging
+# Used by cutscenes (the Devil's prologue) to build the shot up line by line: the
+# room starts black, the lamp comes on, the rival appears in the chair. Every normal
+# duel starts from stage_reset() (rival_reset calls it), so none of this leaks.
+const LAMP_COLOR := Color("#fff3e0")
+## Seen from the cantina's doorway: far back, a little high, the table small.
+const STAGE_WIDE_AT := Vector3(0.0, 1.62, 3.1)
+const STAGE_WIDE_LOOK := Vector3(0.0, 0.9, -0.1)
+## Leaning in on the rival's face.
+## (off to one side and low: the lamp's cord hangs right between the seats)
+const STAGE_CLOSE_AT := Vector3(0.24, 1.1, 0.8)
+const STAGE_CLOSE_LOOK := Vector3(0.0, 1.06, -0.2)
+
+var _stage_dark := 0.0         # added to the blackout: 1 = nothing to see
+var _stage_rival_hidden := false
+var _stage_tween: Tween
+
+
+func stage_reset() -> void:
+	if _stage_tween != null:
+		_stage_tween.kill()
+	_stage_dark = 0.0
+	_stage_rival_hidden = false
+	if _rival != null:
+		_rival.visible = true
+	if _fan != null:
+		_fan.visible = true
+	if _eyes != null:
+		_eyes.visible = true
+	if _smoke != null:
+		_smoke.visible = rival_kind == "tahur"
+	if _lamp_light != null:
+		_lamp_light.light_color = LAMP_COLOR
+	stage_release()
+
+
+## 0 = the scene as usual, 1 = black. Eases over `seconds` (0: at once).
+func stage_darkness(value: float, seconds := 0.0) -> void:
+	if _stage_tween != null:
+		_stage_tween.kill()
+	if seconds <= 0.0:
+		_stage_dark = value
+		return
+	_stage_tween = create_tween()
+	_stage_tween.tween_property(self, "_stage_dark", value, seconds).set_trans(Tween.TRANS_SINE)
+
+
+## Nobody in the chair (his cards, smoke and eyes go with him).
+func stage_hide_rival(hidden: bool) -> void:
+	_stage_rival_hidden = hidden
+	_rival.visible = not hidden
+	if _fan != null:
+		_fan.visible = not hidden
+	if _eyes != null:
+		_eyes.visible = not hidden
+	if _smoke != null:
+		_smoke.visible = not hidden and rival_kind == "tahur"
+
+
+## The lamp fails, and when it comes back he is sitting there.
+func stage_appear() -> void:
+	_flicker_left = 0.0
+	_fx_to("blackout", 1.0, 0.08, 0.5)
+	await get_tree().create_timer(0.35).timeout
+	stage_hide_rival(false)
+	shake(0.6)
+	_flicker_left = 0.5
+
+
+## A held camera position (until stage_release), eased like every other move.
+func stage_shot(pos: Vector3, look: Vector3, fov := 50.0) -> void:
+	_focus_token += 1
+	_want_pos = pos
+	_want_look = look
+	_want_fov = fov
+
+
+## Jumps the camera to the shot at once (the first frame of a cutscene).
+func stage_cut(pos: Vector3, look: Vector3, fov := 50.0) -> void:
+	stage_shot(pos, look, fov)
+	_cam_pos = pos
+	_cam_look = look
+	_cam_fov = fov
+
+
+func stage_wide() -> void:
+	stage_shot(STAGE_WIDE_AT, STAGE_WIDE_LOOK, 46.0)
+
+
+func stage_close() -> void:
+	stage_shot(STAGE_CLOSE_AT, STAGE_CLOSE_LOOK, 40.0)
+
+
+## Back to the player's seat at the table.
+func stage_release() -> void:
+	stage_shot(CAMERA_AT, LOOK_AT, 50.0)
+
+
+## The player's 3D arms and held cards (they follow the screen, so they trail a moving
+## camera: cutscenes keep them away until the player is dealt in).
+func stage_player_arms(visible_now: bool) -> void:
+	if _hand_root == null:
+		_build_player_hands()
+	_hand_root.visible = visible_now
+
+
+func stage_lamp_tint(color: Color, seconds := 1.5) -> void:
+	if _lamp_light != null:
+		create_tween().tween_property(_lamp_light, "light_color", color, seconds)
+
+
+func _apply_stage_hidden() -> void:
+	if not _stage_rival_hidden:
+		return
+	_rival.visible = false
+	if _fan != null:
+		_fan.visible = false
+	if _held != null:
+		_held.visible = false
+	if _eyes != null:
+		_eyes.visible = false

@@ -240,7 +240,9 @@ func _refresh_table() -> void:
 		_indicator.queue_redraw()
 
 
-func new_encounter(encounter: RefCounted) -> void:
+## staged: a cutscene opens the duel, so the rival waits for deal_rival_hand() and the
+## player's arms wait for set_player_present(true).
+func new_encounter(encounter: RefCounted, staged := false) -> void:
 	_run += 1
 	_set_busy(false)
 	for child in _fly.get_children():
@@ -256,7 +258,27 @@ func new_encounter(encounter: RefCounted) -> void:
 	duel.rival_reset()
 	_caption.modulate.a = 0.0
 	sync_now(encounter)
-	_deal_rival(encounter.enemy_hand.size())
+	set_player_present(not staged)
+	if staged:
+		_deal_id += 1
+		_dealing = false
+		duel.set_hand_count(0)
+	else:
+		_deal_rival(encounter.enemy_hand.size())
+
+
+## The rival gathers his hand from the deck (a staged duel's "deal" moment).
+func deal_rival_hand(count: int) -> void:
+	_deal_rival(count)
+
+
+## The player's own arms at the bottom of the screen and the active-color card
+## (hidden while nobody is seated).
+func set_player_present(present: bool) -> void:
+	_arms.visible = present
+	_fists.visible = present
+	_indicator.visible = present
+	duel.stage_player_arms(present)
 
 
 ## At the start of a duel his hand is empty: he takes his cards from the deck, so they
