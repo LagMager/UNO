@@ -38,6 +38,10 @@ var enemy_id: String:
 	get: return _enemy_state.id
 	set(value): _enemy_state.id = value
 
+## Powers the enemy used since the player's last action, in order:
+## {"power": id, "card": Card}. The table reads it to show them.
+var powers_used: Array[Dictionary] = []
+
 var _player_actions := 1
 var _skip_enemy_uno := false
 var _skip_player_turn := false
@@ -88,6 +92,7 @@ func new_game(starting_player_health: int = STARTING_HEALTH) -> void:
 	_player_actions = 1
 	_skip_enemy_uno = false
 	_skip_player_turn = false
+	powers_used.clear()
 
 	draw_pile = player_deck.make_draw_pile()
 	draw_pile.shuffle()
@@ -134,6 +139,7 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 	if card.kind != Card.Kind.WILD and wild_color != Card.CardColor.WILD:
 		return false
 
+	powers_used.clear()
 	player_hand.remove_at(index)
 	_play_to_discard(card, wild_color)
 	var damage: int = card.get_damage()
@@ -167,6 +173,7 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 func draw_player_card() -> bool:
 	if phase != PHASE_PLAYER:
 		return false
+	powers_used.clear()
 	if _draw_to(player_hand, 1) == 0:
 		_log("No card is available to draw; your turn ends.")
 	else:
@@ -189,6 +196,7 @@ func _complete_round() -> void:
 			return
 
 		completed_rounds += 1
+		_try_steal()
 		if completed_rounds % enemy_profile()["attack_interval"] == 0:
 			var attack_damage: int = current_attack_damage()
 			player_health -= attack_damage
@@ -213,6 +221,12 @@ func _enemy_uno_action() -> void:
 		if playable_index < -1 or playable_index >= enemy_hand.size():
 			push_error("Enemy AI selected an invalid card index.")
 			return
+		if playable_index == -1 and has_power("conjure_wild"):
+			var conjured := Card.new(Card.CardColor.WILD, Card.Kind.WILD)
+			enemy_hand.append(conjured)
+			playable_index = enemy_hand.size() - 1
+			powers_used.append({"power": "conjure_wild", "card": conjured})
+			_log("%s conjures a Wild out of thin air." % enemy_profile()["name"])
 		if playable_index == -1:
 			if _draw_to(enemy_hand, 1) > 0:
 				_log("Enemy drew one card.")
@@ -229,6 +243,10 @@ func _enemy_uno_action() -> void:
 			var remaining_hand: Array[Card] = enemy_hand.duplicate()
 			remaining_hand.remove_at(playable_index)
 			chosen_color = EnemyAI.choose_wild_color(remaining_hand)
+			if has_power("marked_cards"):
+				chosen_color = _weakest_player_color()
+				powers_used.append({"power": "marked_cards", "card": card, "color": chosen_color})
+				_log("%s reads your hand and calls %s." % [enemy_profile()["name"], Card.color_to_string(chosen_color)])
 			if not COLORS.has(chosen_color):
 				push_error("Enemy AI selected an invalid Wild color.")
 				return
@@ -257,10 +275,68 @@ func _enemy_uno_action() -> void:
 ## Damage of the next scheduled attack. Profiles with "attack_growth" hit harder
 ## each time (the Devil: 1, 2, 3...); attacks already made = rounds / interval.
 func current_attack_damage() -> int:
+	return attack_damage_for_round(completed_rounds)
+
+
+## The attack that lands at the end of round_number (a multiple of the interval).
+func attack_damage_for_round(round_number: int) -> int:
 	var profile: Dictionary = enemy_profile()
 	var interval: int = profile["attack_interval"]
-	var done: int = maxi(ceili(float(completed_rounds) / interval) - 1, 0)
+	var done: int = maxi(ceili(float(round_number) / interval) - 1, 0)
 	return int(profile["attack_damage"]) + int(profile.get("attack_growth", 0)) * done
+
+
+## What his next attack will deal (for the enemy panel).
+func next_attack_damage() -> int:
+	var interval: int = enemy_profile()["attack_interval"]
+	return attack_damage_for_round((completed_rounds / interval + 1) * interval)
+
+
+func has_power(power: String) -> bool:
+	return (enemy_profile().get("powers", []) as Array).has(power)
+
+
+## steal_card: every steal_interval rounds he takes the player's best card
+## (Wild, then Replay/Skip, then the highest number). Never the last one.
+func _try_steal() -> void:
+	if not has_power("steal_card") or player_hand.size() < 2:
+		return
+	var interval: int = enemy_profile().get("steal_interval", 2)
+	if completed_rounds % interval != 0:
+		return
+	var best := 0
+	for index: int in range(player_hand.size()):
+		if _steal_value(player_hand[index]) > _steal_value(player_hand[best]):
+			best = index
+	var stolen: Card = player_hand[best]
+	player_hand.remove_at(best)
+	enemy_hand.append(stolen)
+	powers_used.append({"power": "steal_card", "card": stolen})
+	_log("%s steals your %s." % [enemy_profile()["name"], card_label(stolen)])
+
+
+func _steal_value(card: Card) -> int:
+	match card.kind:
+		Card.Kind.WILD:
+			return 100
+		Card.Kind.REPLAY, Card.Kind.SKIP:
+			return 50
+	return card.number
+
+
+## marked_cards: the standard color the player holds least of.
+func _weakest_player_color() -> Card.CardColor:
+	var best: Card.CardColor = COLORS[0]
+	var best_count := 999999
+	for color: Card.CardColor in COLORS:
+		var count := 0
+		for card: Card in player_hand:
+			if card.color == color:
+				count += 1
+		if count < best_count:
+			best_count = count
+			best = color
+	return best
 
 
 ## "unbeatable" profiles (the Devil) never drop below 1 HP: the hand is rigged.

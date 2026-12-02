@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_restart()
 	_test_full_encounters()
 	_test_devil()
+	_test_devil_powers()
 	if failures == 0:
 		print("Encounter tests passed.")
 	quit(1 if failures > 0 else 0)
@@ -296,3 +297,42 @@ func _test_devil() -> void:
 	hurt.enemy_health = 2
 	hurt._damage_enemy(50)
 	_check(hurt.enemy_health == 1, "Damage should floor the Devil at 1 HP.")
+
+
+## The Devil's powers: conjured Wilds, stolen cards, marked cards.
+func _test_devil_powers() -> void:
+	_check(not EnemyProfiles.is_valid_profile({"name": "x", "description": "", "health": 1, "attack_interval": 1, "attack_damage": 0, "prioritize_actions": false, "powers": ["fly"]}), "Unknown powers should be rejected.")
+	var game = Encounter.new()
+	game.start_encounter("diablo")
+	# conjure + marked: nothing playable in his hand -> he conjures a Wild and calls the player's weakest color
+	game.discard_pile.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 5)])
+	game.active_color = Card.CardColor.RED
+	game.enemy_hand.assign([Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 1)])
+	game.player_hand.assign([
+		Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 2),
+		Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 3),
+		Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, 4),
+		Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 4),
+		Card.new(Card.CardColor.YELLOW, Card.Kind.NUMBER, 9),
+		Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, 7),
+		Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 8),
+	])
+	var pile_before: int = game.draw_pile.size()
+	_check(game.play_player_card(0), "Player should play the red 2.")
+	var powers: Array = game.powers_used.map(func(u: Dictionary) -> String: return u["power"])
+	_check(powers.has("conjure_wild") and game.top_card().kind == Card.Kind.WILD, "With nothing to play he should conjure and play a Wild.")
+	_check(game.draw_pile.size() == pile_before, "Conjuring should not draw from the pile.")
+	_check(powers.has("marked_cards") and game.active_color == Card.CardColor.RED, "His Wild should call the color the player holds least of.")
+	# steal: round 2 takes the player's best card
+	game = Encounter.new()
+	game.start_encounter("diablo")
+	game.completed_rounds = 1
+	var wild := Card.new(Card.CardColor.WILD, Card.Kind.WILD)
+	game.player_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 9), wild, Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 2)])
+	game.draw_player_card()
+	_check(not game.player_hand.has(wild) and game.enemy_hand.has(wild), "On round 2 he should steal the player's Wild.")
+	_check(game.powers_used.any(func(u: Dictionary) -> bool: return u["power"] == "steal_card"), "The steal should be reported.")
+	# no powers leak into ordinary profiles
+	var plain = Encounter.new()
+	plain.start_encounter("trickster")
+	_check(not plain.has_power("conjure_wild") and not plain.has_power("steal_card"), "Ordinary enemies should have no powers.")
