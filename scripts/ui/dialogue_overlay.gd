@@ -9,9 +9,15 @@ extends Control
 ##   await overlay.play(lines)   # lines: [{"who": "LUCIFER", "text": "..."}, ...]
 ##   overlay.bark("Cosquillas.")  # a short subtitle that fades, without blocking
 ##
+## A line may also carry "cue" (line_started is emitted with it, so the scene behind
+## can change as it is read) and "point" (resolved by point_resolver into a screen
+## Rect2 that gets a pulsing frame, for the tutorial).
+##
 ## Lines are data (see scripts/content/devil_prologue.gd).
 
 signal finished
+## Emitted as each line starts, before it is typed.
+signal line_started(index: int, line: Dictionary)
 
 const NAME_FONT := preload("res://assets/fonts/Rye-Regular.ttf")
 const TEXT_FONT := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")
@@ -38,6 +44,12 @@ var _index := -1
 var _typing := false
 var _shown := 0.0
 var _playing := false
+## point name -> Rect2 on screen (or Rect2() for nothing). Set by whoever owns the screen.
+var point_resolver: Callable = Callable()
+var _frame: Control
+var _frame_rect := Rect2()
+var _time := 0.0
+var _cinematic := true
 
 
 func _ready() -> void:
@@ -45,6 +57,11 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_top = _bar()
 	_bottom = _bar()
+	_frame = Control.new()
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame.draw.connect(_draw_frame)
+	add_child(_frame)
 
 	_box = PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -93,9 +110,11 @@ func is_playing() -> bool:
 
 
 ## Plays the lines; returns (as a coroutine) when the last one is dismissed or skipped.
-func play(lines: Array) -> void:
+## cinematic = false: no letterbox (the tutorial's asides, so the table stays in view).
+func play(lines: Array, cinematic := true) -> void:
 	if lines.is_empty():
 		return
+	_cinematic = cinematic
 	_lines = lines.duplicate()
 	_index = -1
 	_playing = true
@@ -111,6 +130,8 @@ func skip() -> void:
 		return
 	_playing = false
 	_typing = false
+	_frame_rect = Rect2()
+	_frame.queue_redraw()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_set_open(false)
 	finished.emit()
@@ -135,6 +156,14 @@ func _next() -> void:
 		skip()
 		return
 	var line: Dictionary = _lines[_index]
+	line_started.emit(_index, line)
+	if not _playing:
+		return
+	_frame_rect = Rect2()
+	var point: String = str(line.get("point", ""))
+	if not point.is_empty() and point_resolver.is_valid():
+		_frame_rect = point_resolver.call(point)
+	_frame.queue_redraw()
 	var who: String = str(line.get("who", ""))
 	_name.text = who
 	_name.visible = not who.is_empty()
@@ -160,6 +189,9 @@ func _advance() -> void:
 
 
 func _process(delta: float) -> void:
+	_time += delta
+	if _frame_rect.has_area():
+		_frame.queue_redraw()
 	if not _typing:
 		return
 	_shown += delta * CHARS_PER_SECOND
@@ -189,7 +221,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _set_open(open: bool, instant := false) -> void:
 	_box.visible = open
 	_skip.visible = open
-	var h := size.y * BAR
+	var h := size.y * BAR if _cinematic else 0.0
 	if _bars_tween != null:
 		_bars_tween.kill()
 	if instant:
@@ -204,21 +236,35 @@ func _set_open(open: bool, instant := false) -> void:
 
 
 func _layout() -> void:
-	var open := _playing
+	var open := _playing and _cinematic
 	var h := size.y * BAR if open else 0.0
 	_top.position = Vector2.ZERO
 	_top.size = Vector2(size.x, h)
 	_bottom.size = Vector2(size.x, h)
 	_bottom.position = Vector2(0, size.y - h)
-	var w := minf(size.x - 80.0, 900.0)
+	# a cutscene speaks from the bottom; the tutorial's asides from the top, so the
+	# hand and the buttons it points at stay in view
+	var w := minf(size.x - 80.0, 900.0 if _cinematic else 680.0)
 	_box.size = Vector2(w, 0)
 	_box.reset_size()
 	_box.size.x = w
-	_box.position = Vector2((size.x - w) * 0.5, size.y * (1.0 - BAR) - _box.size.y - 16.0)
+	var y := size.y * (1.0 - BAR) - _box.size.y - 16.0 if _cinematic else size.y * 0.14
+	_box.position = Vector2((size.x - w) * 0.5, y)
 	_skip.reset_size()
 	_skip.position = Vector2(size.x - _skip.size.x - 24.0, 16.0)
 	_bark.size = Vector2(size.x - 160.0, 40)
 	_bark.position = Vector2(80, size.y * BAR + 18.0)
+
+
+## The tutorial's pointer: an ember frame breathing around what is being explained.
+func _draw_frame() -> void:
+	if not _frame_rect.has_area():
+		return
+	var pulse := 0.5 + 0.5 * sin(_time * 5.0)
+	var r := _frame_rect.grow(6.0 + pulse * 4.0)
+	r.position -= global_position
+	_frame.draw_rect(r, Color(EMBER, 0.12 + pulse * 0.1), true)
+	_frame.draw_rect(r, Color(EMBER, 0.7 + pulse * 0.3), false, 3.0)
 
 
 func _bar() -> ColorRect:

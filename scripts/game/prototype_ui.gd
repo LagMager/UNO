@@ -60,6 +60,13 @@ var rest_screen: RestScreenScript
 var dialogue: DialogueOverlayScript
 ## Bumped whenever the prologue starts or is left, so a stale outro never starts a run.
 var _prologue_id := 0
+var _prologue_dealt := false
+var _tutorial_on := false
+var _tutorial_shown := {}
+## Remembers things learned across runs (the tutorial, once seen).
+const PROGRESS_PATH := "user://progress.cfg"
+## The lamp once the bet is sealed.
+const PROLOGUE_LAMP := Color(1.0, 0.42, 0.3)
 var encounter: RefCounted:
 	get:
 		return run_session.encounter if run_session != null else null
@@ -111,6 +118,8 @@ func _ready() -> void:
 	dialogue = DialogueOverlayScript.new()
 	add_child(dialogue)
 	move_child(dialogue, deck_dialog.get_index())
+	dialogue.line_started.connect(_on_prologue_cue)
+	dialogue.point_resolver = _tutorial_point
 	pause_panel = PausePanelScript.new()
 	add_child(pause_panel)
 	move_child(pause_panel, deck_dialog.get_index())
@@ -201,36 +210,103 @@ func start_single(enemy_id: String) -> void:
 	_open_combat()
 
 
-## A new run opens at the cantina table: the Devil's pitch, a hand that can't be won,
-## his parting words, and only then the map (scripts/content/devil_prologue.gd).
+## A new run opens at the cantina table: the Devil's pitch (the shot is built up as it
+## is read), a hand that can't be won, his parting words, and only then the map.
+## The first time, he also teaches the rules as they come up (DevilPrologue.TUTORIAL).
+## Lines and cues: scripts/content/devil_prologue.gd.
 func start_prologue() -> void:
 	if not run_session.start_prologue():
 		start_map_run()
 		return
 	_prologue_id += 1
 	var id := _prologue_id
-	_open_combat()
-	await get_tree().create_timer(0.5).timeout
+	_prologue_dealt = false
+	_tutorial_shown.clear()
+	_tutorial_on = not _tutorial_done()
+	_open_combat(true)
+	combat_view.visible = false
+	var duel := table_stage.duel
+	duel.stage_darkness(1.0)
+	duel.stage_hide_rival(true)
+	duel.stage_cut(duel.STAGE_WIDE_AT, duel.STAGE_WIDE_LOOK, 46.0)
+	await get_tree().create_timer(0.6).timeout
+	if id != _prologue_id:
+		return
+	await dialogue.play(DevilPrologue.INTRO)
+	if id != _prologue_id:
+		return
+	_finish_intro_staging()
+	await _tutorial("start")
 	if id == _prologue_id:
-		await dialogue.play(DevilPrologue.INTRO)
+		await _check_tutorial()
 
 
-## After each player action in the prologue: a taunt, or (once lost) the outro and the map.
+## What each "cue" in the prologue's lines does to the table scene.
+func _on_prologue_cue(_index: int, line: Dictionary) -> void:
+	if run_session.mode != RunSessionScript.MODE_PROLOGUE:
+		return
+	var duel := table_stage.duel
+	match str(line.get("cue", "")):
+		"dark":
+			duel.stage_darkness(1.0, 1.4)
+		"lamp":
+			duel.stage_darkness(0.4, 2.5)
+			duel.stage_shot(duel.STAGE_WIDE_AT.lerp(duel.CAMERA_AT, 0.55), duel.STAGE_WIDE_LOOK.lerp(duel.LOOK_AT, 0.5), 48.0)
+		"appear":
+			duel.stage_darkness(0.0, 0.8)
+			duel.stage_appear()
+		"close":
+			duel.stage_close()
+		"sit":
+			duel.stage_release()
+		"deal":
+			_deal_prologue()
+		"red":
+			duel.stage_lamp_tint(PROLOGUE_LAMP)
+
+
+## The intro is over (read or skipped): whatever it didn't get to, done now.
+func _finish_intro_staging() -> void:
+	var duel := table_stage.duel
+	duel.stage_darkness(0.0, 0.5)
+	if duel._stage_rival_hidden:
+		duel.stage_hide_rival(false)
+	duel.stage_release()
+	duel.stage_lamp_tint(PROLOGUE_LAMP, 0.5)
+	table_stage.set_player_present(true)
+	_deal_prologue()
+
+
+func _deal_prologue() -> void:
+	if _prologue_dealt:
+		return
+	_prologue_dealt = true
+	table_stage.set_player_present(true)
+	combat_view.visible = true
+	render()
+	table_stage.deal_rival_hand(encounter.enemy_hand.size())
+
+
+## After each player action in the prologue: a lesson or a taunt, or (once lost)
+## the outro and the map.
 func _after_prologue_action(previous_enemy_health: int) -> void:
 	if run_session.mode != RunSessionScript.MODE_PROLOGUE:
 		return
 	var id := _prologue_id
+	# let the table finish the round (his cards, his shot) before he speaks
+	while table_stage.is_busy():
+		await get_tree().process_frame
+		if id != _prologue_id:
+			return
 	if encounter.phase != "finished":
+		if await _check_tutorial():
+			return
 		if encounter.enemy_health < previous_enemy_health and randf() < 0.35:
 			dialogue.bark(DevilPrologue.hit_taunt(), DevilPrologue.DEVIL)
 		else:
 			dialogue.bark(DevilPrologue.taunt_for_round(encounter.completed_rounds), DevilPrologue.DEVIL)
 		return
-	# let the table finish the round (his last shot, his taunt) before he speaks
-	while table_stage.is_busy():
-		await get_tree().process_frame
-		if id != _prologue_id:
-			return
+	_set_tutorial_done()
 	await get_tree().create_timer(1.0).timeout
 	if id != _prologue_id:
 		return
@@ -246,6 +322,78 @@ func _end_prologue_cutscene() -> void:
 	_prologue_id += 1
 	if dialogue != null:
 		dialogue.skip()
+
+
+# ------------------------------------------------------------------ tutorial
+## Plays one lesson, once per prologue (and never again once a prologue was finished).
+func _tutorial(key: String) -> bool:
+	if not _tutorial_on or _tutorial_shown.has(key) or not DevilPrologue.TUTORIAL.has(key):
+		return false
+	_tutorial_shown[key] = true
+	await dialogue.play(DevilPrologue.TUTORIAL[key], false)
+	return true
+
+
+## On the player's turn: the lesson this moment calls for, if any (one at a time).
+func _check_tutorial() -> bool:
+	if not _tutorial_on or encounter.phase != "player":
+		return false
+	var hand: Array = encounter.player_hand
+	var any_playable := false
+	var has_wild := false
+	var has_action := false
+	for card: Card in hand:
+		any_playable = any_playable or encounter.can_play(card)
+		has_wild = has_wild or card.kind == Card.Kind.WILD
+		has_action = has_action or card.kind in [Card.Kind.REPLAY, Card.Kind.SKIP]
+	var wanted: Array[String] = []
+	if encounter.completed_rounds >= 1:
+		wanted.append("first_attack")
+	if not any_playable:
+		wanted.append("no_match")
+	if encounter.completed_rounds >= 2:
+		wanted.append("growth")
+	if has_wild:
+		wanted.append("wild")
+	if has_action:
+		wanted.append("action")
+	if hand.size() <= 2:
+		wanted.append("all_out")
+	for key: String in wanted:
+		if not _tutorial_shown.has(key):
+			return await _tutorial(key)
+	return false
+
+
+## Screen rects the tutorial's "point" names frame (DialogueOverlay.point_resolver).
+func _tutorial_point(point: String) -> Rect2:
+	match point:
+		"pile":
+			var at: Vector2 = table_stage.duel.global_position + table_stage.duel.pile_screen_pos()
+			return Rect2(at - Vector2(70, 45), Vector2(140, 90))
+		"hand":
+			return hand_dock.hand_row.get_global_rect()
+		"draw":
+			return hand_dock.draw_button.get_global_rect()
+		"health":
+			return combat_hud.status_label.get_global_rect()
+		"log":
+			return action_log_panel.get_global_rect()
+	return Rect2()
+
+
+func _tutorial_done() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(PROGRESS_PATH) != OK:
+		return false
+	return bool(cfg.get_value("tutorial", "devil_done", false))
+
+
+func _set_tutorial_done() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(PROGRESS_PATH)
+	cfg.set_value("tutorial", "devil_done", true)
+	cfg.save(PROGRESS_PATH)
 
 
 func start_run() -> void:
@@ -384,9 +532,9 @@ func update_layout() -> void:
 	hand_dock.update_hand_width()
 
 
-func _open_combat() -> void:
+func _open_combat(staged := false) -> void:
 	_set_scenery("table")
-	table_stage.new_encounter(encounter)
+	table_stage.new_encounter(encounter, staged)
 	enemy_stage.clear_hit_effects()
 	selection_view.visible = false
 	map_view.visible = false
