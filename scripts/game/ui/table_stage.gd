@@ -249,7 +249,9 @@ func new_encounter(encounter: RefCounted) -> void:
 	_release(1)
 	# each enemy has his own face: the Aggressor is the Gila (the lizard gunman),
 	# the rest (Standard, Trickster) face the card sharp.
-	var kinds := {"aggressor": "gila"}
+	# Lucifer ("diablo") borrows the card sharp until his own model exists:
+	# add it to DuelView.RIVALS and map "diablo" to it here.
+	var kinds := {"aggressor": "gila", "diablo": "tahur"}
 	duel.set_rival(kinds.get(encounter.enemy_id, "tahur"))
 	duel.rival_reset()
 	_caption.modulate.a = 0.0
@@ -424,6 +426,11 @@ func _finish(run: int) -> void:
 	_set_busy(false)
 	if _pending != null:
 		sync_now(_pending)
+
+
+## True while a round is still being replayed on the table.
+func is_busy() -> bool:
+	return _animating
 
 
 func _set_busy(value: bool) -> void:

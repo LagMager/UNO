@@ -34,6 +34,8 @@ const SettingsPanelScript = preload("res://scripts/menu/settings_panel.gd")
 const UIGrimeScript = preload("res://scripts/ui/grime.gd")
 const ScreenBurnScript = preload("res://scripts/ui/screen_burn.gd")
 const PausePanelScript = preload("res://scripts/menu/pause_panel.gd")
+const DialogueOverlayScript = preload("res://scripts/ui/dialogue_overlay.gd")
+const DevilPrologue = preload("res://scripts/content/devil_prologue.gd")
 ## Gold and health for a shop opened from the menu (just to look around).
 const PREVIEW_GOLD := 100
 const PREVIEW_WOUNDS := 6
@@ -54,6 +56,10 @@ var _scenery := ""
 var pause_panel: PausePanelScript
 ## The map's Safe Room, shown as the 3D Rest Point (built when first needed).
 var rest_screen: RestScreenScript
+## Cutscenes over the table (the bet with the Devil).
+var dialogue: DialogueOverlayScript
+## Bumped whenever the prologue starts or is left, so a stale outro never starts a run.
+var _prologue_id := 0
 var encounter: RefCounted:
 	get:
 		return run_session.encounter if run_session != null else null
@@ -98,10 +104,13 @@ func _ready() -> void:
 		# the page picked to write over, or the first empty one
 		SaveGameScript.slot = slot if slot >= 0 else SaveGameScript.pick_slot_for_new_run()
 		SaveGameScript.clear()
-		start_map_run())
+		start_prologue())
 	main_menu.continue_requested.connect(continue_run)
 	main_menu.debug_requested.connect(show_selection)
 	selection_view.back_requested.connect(show_main_menu)
+	dialogue = DialogueOverlayScript.new()
+	add_child(dialogue)
+	move_child(dialogue, deck_dialog.get_index())
 	pause_panel = PausePanelScript.new()
 	add_child(pause_panel)
 	move_child(pause_panel, deck_dialog.get_index())
@@ -156,6 +165,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func show_main_menu() -> void:
+	_end_prologue_cutscene()
 	_set_scenery("main_menu")
 	main_menu.set_saves(_saves_list())
 	enemy_stage.clear_hit_effects()
@@ -168,13 +178,14 @@ func show_main_menu() -> void:
 
 ## Leaving a fight or the map: a real run goes back to the main menu, a test to Debug.
 func _leave_play() -> void:
-	if run_session.mode == RunSessionScript.MODE_MAP:
+	if run_session.mode in [RunSessionScript.MODE_MAP, RunSessionScript.MODE_PROLOGUE]:
 		show_main_menu()
 	else:
 		show_selection()
 
 
 func show_selection() -> void:
+	_end_prologue_cutscene()
 	_set_scenery("menu")
 	enemy_stage.clear_hit_effects()
 	combat_view.visible = false
@@ -188,6 +199,53 @@ func start_single(enemy_id: String) -> void:
 	if not run_session.start_single(enemy_id):
 		return
 	_open_combat()
+
+
+## A new run opens at the cantina table: the Devil's pitch, a hand that can't be won,
+## his parting words, and only then the map (scripts/content/devil_prologue.gd).
+func start_prologue() -> void:
+	if not run_session.start_prologue():
+		start_map_run()
+		return
+	_prologue_id += 1
+	var id := _prologue_id
+	_open_combat()
+	await get_tree().create_timer(0.5).timeout
+	if id == _prologue_id:
+		await dialogue.play(DevilPrologue.INTRO)
+
+
+## After each player action in the prologue: a taunt, or (once lost) the outro and the map.
+func _after_prologue_action(previous_enemy_health: int) -> void:
+	if run_session.mode != RunSessionScript.MODE_PROLOGUE:
+		return
+	var id := _prologue_id
+	if encounter.phase != "finished":
+		if encounter.enemy_health < previous_enemy_health and randf() < 0.35:
+			dialogue.bark(DevilPrologue.hit_taunt(), DevilPrologue.DEVIL)
+		else:
+			dialogue.bark(DevilPrologue.taunt_for_round(encounter.completed_rounds), DevilPrologue.DEVIL)
+		return
+	# let the table finish the round (his last shot, his taunt) before he speaks
+	while table_stage.is_busy():
+		await get_tree().process_frame
+		if id != _prologue_id:
+			return
+	await get_tree().create_timer(1.0).timeout
+	if id != _prologue_id:
+		return
+	await dialogue.play(DevilPrologue.OUTRO)
+	if id != _prologue_id:
+		return
+	_prologue_id += 1
+	start_map_run()
+
+
+## Leaving the table mid-cutscene (menu, debug) cancels the prologue for good.
+func _end_prologue_cutscene() -> void:
+	_prologue_id += 1
+	if dialogue != null:
+		dialogue.skip()
 
 
 func start_run() -> void:
@@ -245,6 +303,10 @@ func advance_run() -> void:
 
 
 func restart_encounter() -> void:
+	if run_session.mode == RunSessionScript.MODE_PROLOGUE:
+		_end_prologue_cutscene()
+		start_prologue()
+		return
 	if run_session.mode == RunSessionScript.MODE_MAP:
 		var seed_val: int = run_controller.run_state.map_data.generation_seed if run_controller.run_state.map_data != null else MapGeneratorScript.DEFAULT_SEED
 		start_map_run(seed_val)
@@ -269,14 +331,17 @@ func play_card(index: int, wild_color: Card.CardColor = Card.CardColor.WILD) -> 
 		if damage > 0:
 			enemy_stage.show_hit(damage)
 		_sync_map_defeat_if_needed()
+		_after_prologue_action(previous_health)
 
 
 func draw_card() -> void:
 	var before: Dictionary = table_stage.snapshot(encounter)
+	var previous_health: int = encounter.enemy_health
 	if encounter.draw_player_card():
 		render()
 		table_stage.play_round(before, encounter, null, Rect2(), true)
 		_sync_map_defeat_if_needed()
+		_after_prologue_action(previous_health)
 
 
 func select_reward(index: int) -> void:
