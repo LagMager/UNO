@@ -30,6 +30,7 @@ const INTRO: Array[Dictionary] = [
 	{"who": PLAYER, "text": "No me queda ni un peso.", "cue": "sit"},
 	{"who": DEVIL, "text": "No quiero tu dinero. Quiero lo que llevas debajo de la camisa. Ese foquito tibio que llamas alma."},
 	{"who": DEVIL, "text": "Una mano. Si ganas, te llevas todo lo que ha pasado por las mesas de esta cantina. Si pierdo... bueno. Yo no pierdo."},
+	{"who": DEVIL, "text": "Y para que no digas que no te avisé: hago trampa. Es mi baraja, son mis reglas."},
 	{"who": PLAYER, "text": "Reparte.", "cue": "deal"},
 	{"who": DEVIL, "text": "Así me gusta. No hace falta tinta: firmaste en cuanto te sentaste."},
 	{"who": "", "text": "La luz de la lámpara se vuelve roja. La baraja huele a azufre.", "cue": "red"},
@@ -69,6 +70,23 @@ const TUTORIAL := {
 	# his attack has grown for the first time
 	"growth": [
 		{"who": DEVIL, "text": "¿Notaste? Cada disparo pesa más que el anterior. La deuda crece, forastero.", "point": "log"},
+	],
+}
+
+## His powers (enemy_profiles.gd, "powers"): what he says the first time each one goes
+## off in a hand. While the tutorial is on he stops to say it all, framing what he did;
+## afterwards only the first line is said in passing.
+const POWER_LINES := {
+	"conjure_wild": [
+		{"who": DEVIL, "text": "¿Que no tengo qué tirar? Yo no robo cartas, forastero. Las invento.", "point": "pile"},
+		{"who": DEVIL, "text": "Cuando no puedo jugar, un comodín aparece en mi mano. Siempre."},
+	],
+	"marked_cards": [
+		{"who": DEVIL, "text": "Y conozco tu mano mejor que tú. Mis comodines piden el color que menos tienes.", "point": "hand"},
+	],
+	"steal_card": [
+		{"who": DEVIL, "text": "Esa carta te quedaba grande. Mejor me la quedo yo.", "point": "hand"},
+		{"who": DEVIL, "text": "Cada dos rondas me llevo lo mejor que tengas. Considéralo un adelanto de tu alma."},
 	],
 }
 

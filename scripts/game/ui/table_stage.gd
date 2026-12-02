@@ -383,6 +383,22 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 	# after playing his last card, several draws in one round)
 	var hand_count: int = before["enemy_count"]
 	var to_draw: int = encounter.enemy_hand.size() - hand_count + new_cards.size()
+	# his powers bring cards from elsewhere: a conjured Wild, a card stolen from you
+	var who: String = encounter.enemy_profile()["name"]
+	var conjured := {}
+	var marked := {}
+	var stolen: Array[Card] = []
+	for used: Dictionary in encounter.powers_used:
+		var card: Card = used["card"]
+		match used["power"]:
+			"conjure_wild":
+				conjured[card.get_instance_id()] = true
+				to_draw -= 1
+			"marked_cards":
+				marked[card.get_instance_id()] = used["color"]
+			"steal_card":
+				stolen.append(card)
+				to_draw -= 1
 	if new_cards.is_empty():
 		if to_draw > 0:
 			_caption_show("Rival draws a card" if to_draw == 1 else "Rival draws %d cards" % to_draw)
@@ -394,14 +410,27 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			await _wait(0.8)
 	for card: Card in new_cards:
 		if run != _run: return
+		var was_conjured: bool = conjured.has(card.get_instance_id())
+		if was_conjured:
+			# nothing to play: a Wild burns into his hand out of nowhere
+			duel.focus_rival(0.8)
+			_caption_show("%s conjures a Wild!" % who)
+			_power_flash()
+			duel.set_hand_count(duel._hand_count + 1)
+			await _wait(0.8)
+			if run != _run: return
 		duel.focus_rival(0.35)
 		await duel.rival_play_card(card)
 		if run != _run: return
 		duel.focus_pile(0.5)
-		_caption_show("Rival plays %s" % card.get_label())
+		if marked.has(card.get_instance_id()):
+			_caption_show("He reads your hand: %s" % Card.color_to_string(marked[card.get_instance_id()]))
+		else:
+			_caption_show("Rival plays %s" % card.get_label())
 		_land(card)
 		await duel.rival_settle()
-		hand_count -= 1
+		if not was_conjured:
+			hand_count -= 1
 		if hand_count <= 0 and to_draw > 0:
 			# he played his last card: he takes a fresh hand from the deck
 			if run != _run: return
@@ -414,6 +443,15 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 	if to_draw > 0:
 		await _rival_draws(to_draw)
 	if run != _run: return
+	for card: Card in stolen:
+		# your best card leaves your hand for his
+		duel.focus_rival(1.0)
+		_caption_show("%s steals your %s!" % [who, card.get_label()])
+		_power_flash()
+		duel.shake(0.4)
+		duel.set_hand_count(duel._hand_count + 1)
+		await _wait(1.2)
+		if run != _run: return
 
 	if player_damage > 0:
 		_caption_show(duel.attack_caption(player_damage))
@@ -543,6 +581,14 @@ func _popup(text: String, at: Vector2) -> void:
 	t.tween_property(l, "position:y", l.position.y - 70, 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_property(l, "modulate:a", 0.0, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	t.chain().tween_callback(l.queue_free)
+
+
+## A rival's power going off: the screen glows hellish red for a moment.
+func _power_flash() -> void:
+	var t := create_tween()
+	t.tween_property(_flash, "color", Color(0.85, 0.08, 0.02, 0.38), 0.08)
+	t.tween_property(_flash, "color", Color(0.85, 0.08, 0.02, 0.0), 0.7)
+	t.tween_callback(func() -> void: _flash.color = Color(1, 0.35, 0.2, 0))
 
 
 func _shot_hit() -> void:

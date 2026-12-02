@@ -63,6 +63,8 @@ var _prologue_id := 0
 var _prologue_dealt := false
 var _tutorial_on := false
 var _tutorial_shown := {}
+## Powers the Devil has already boasted about this hand.
+var _powers_announced := {}
 ## Remembers things learned across runs (the tutorial, once seen).
 const PROGRESS_PATH := "user://progress.cfg"
 ## The lamp once the bet is sealed.
@@ -222,6 +224,7 @@ func start_prologue() -> void:
 	var id := _prologue_id
 	_prologue_dealt = false
 	_tutorial_shown.clear()
+	_powers_announced.clear()
 	_tutorial_on = not _tutorial_done()
 	_open_combat(true)
 	combat_view.visible = false
@@ -299,6 +302,10 @@ func _after_prologue_action(previous_enemy_health: int) -> void:
 		if id != _prologue_id:
 			return
 	if encounter.phase != "finished":
+		if await _announce_powers():
+			return
+		if id != _prologue_id:
+			return
 		if await _check_tutorial():
 			return
 		if encounter.enemy_health < previous_enemy_health and randf() < 0.35:
@@ -331,6 +338,28 @@ func _tutorial(key: String) -> bool:
 		return false
 	_tutorial_shown[key] = true
 	await dialogue.play(DevilPrologue.TUTORIAL[key], false)
+	return true
+
+
+## The first time each of his powers goes off in this hand, he boasts about it:
+## the whole explanation while the tutorial is on, one line in passing after that.
+## Returns true when he said something (no taunt on top of it, then).
+func _announce_powers() -> bool:
+	var fresh: Array[String] = []
+	for used: Dictionary in encounter.powers_used:
+		var power: String = used["power"]
+		if not _powers_announced.has(power) and DevilPrologue.POWER_LINES.has(power) and not fresh.has(power):
+			fresh.append(power)
+	if fresh.is_empty():
+		return false
+	var lines: Array = []
+	for power: String in fresh:
+		_powers_announced[power] = true
+		lines.append_array(DevilPrologue.POWER_LINES[power])
+	if _tutorial_on:
+		await dialogue.play(lines, false)
+		return true
+	dialogue.bark(str(lines[0]["text"]), DevilPrologue.DEVIL)
 	return true
 
 
