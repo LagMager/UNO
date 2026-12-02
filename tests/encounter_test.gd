@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_wild_and_terminal_states()
 	_test_restart()
 	_test_full_encounters()
+	_test_devil()
 	if failures == 0:
 		print("Encounter tests passed.")
 	quit(1 if failures > 0 else 0)
@@ -261,3 +262,37 @@ func _test_full_encounters() -> void:
 				else:
 					_check(game.play_player_card(playable_index), "Simulation card should be valid.")
 			_check(game.phase == "finished" and game.result in ["Victory", "Defeat"], "Simulation should reach exactly one terminal outcome.")
+
+
+## The prologue's Devil: whatever the player does, the hand is lost, in a handful of rounds.
+func _test_devil() -> void:
+	_check(EnemyProfiles.is_valid("diablo"), "Devil profile should be valid.")
+	_check(not EnemyProfiles.ORDER.has("diablo"), "Devil should stay out of the three-fight test.")
+	var longest := 0
+	for _trial: int in range(50):
+		var game = Encounter.new()
+		_check(game.start_encounter("diablo"), "Devil encounter should start.")
+		_check(game.current_attack_damage() == 1, "Devil's first attack should deal 1.")
+		for _action: int in range(200):
+			if game.phase == "finished":
+				break
+			var playable_index := -1
+			for index: int in range(game.player_hand.size()):
+				if game.can_play(game.player_hand[index]):
+					playable_index = index
+					break
+			if playable_index == -1:
+				game.draw_player_card()
+			elif game.player_hand[playable_index].kind == Card.Kind.WILD:
+				game.play_player_card(playable_index, Card.CardColor.RED)
+			else:
+				game.play_player_card(playable_index)
+		_check(game.result == "Defeat", "The Devil should always win.")
+		_check(game.enemy_health >= 1, "The Devil should never drop below 1 HP.")
+		longest = maxi(longest, game.completed_rounds)
+	_check(longest <= 6, "The Devil's growing attack should end the hand by round 6 (got %d)." % longest)
+	var hurt = Encounter.new()
+	hurt.start_encounter("diablo")
+	hurt.enemy_health = 2
+	hurt._damage_enemy(50)
+	_check(hurt.enemy_health == 1, "Damage should floor the Devil at 1 HP.")

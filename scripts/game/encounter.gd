@@ -139,7 +139,7 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 	var damage: int = card.get_damage()
 	var wild_suffix: String = " (%s)" % Card.color_to_string(wild_color) if card.kind == Card.Kind.WILD else ""
 	_log("You played %s%s. Enemy takes %d damage." % [card_label(card), wild_suffix, damage])
-	enemy_health -= damage
+	_damage_enemy(damage)
 	if _check_outcome():
 		return true
 
@@ -152,7 +152,7 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 
 	if player_hand.is_empty():
 		_log("Your hand is empty: All-Out Attack deals %d damage." % ALL_OUT_DAMAGE)
-		enemy_health -= ALL_OUT_DAMAGE
+		_damage_enemy(ALL_OUT_DAMAGE)
 		if _check_outcome():
 			return true
 		_draw_to(player_hand, STARTING_HAND_SIZE)
@@ -190,7 +190,7 @@ func _complete_round() -> void:
 
 		completed_rounds += 1
 		if completed_rounds % enemy_profile()["attack_interval"] == 0:
-			var attack_damage: int = enemy_profile()["attack_damage"]
+			var attack_damage: int = current_attack_damage()
 			player_health -= attack_damage
 			_log("Scheduled enemy attack deals %d damage." % attack_damage, completed_rounds)
 			if _check_outcome():
@@ -252,6 +252,22 @@ func _enemy_uno_action() -> void:
 			_log("Enemy receives a new hand.")
 	if actions > 0 and played >= MAX_REPLAY_CHAIN:
 		_log("Enemy Replay chain ended after %d cards." % MAX_REPLAY_CHAIN)
+
+
+## Damage of the next scheduled attack. Profiles with "attack_growth" hit harder
+## each time (the Devil: 1, 2, 3...); attacks already made = rounds / interval.
+func current_attack_damage() -> int:
+	var profile: Dictionary = enemy_profile()
+	var interval: int = profile["attack_interval"]
+	var done: int = maxi(ceili(float(completed_rounds) / interval) - 1, 0)
+	return int(profile["attack_damage"]) + int(profile.get("attack_growth", 0)) * done
+
+
+## "unbeatable" profiles (the Devil) never drop below 1 HP: the hand is rigged.
+func _damage_enemy(amount: int) -> void:
+	enemy_health -= amount
+	if enemy_profile().get("unbeatable", false):
+		enemy_health = maxi(enemy_health, 1)
 
 
 func _play_to_discard(card: Card, wild_color: Card.CardColor) -> void:
