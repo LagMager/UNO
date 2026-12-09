@@ -32,6 +32,14 @@ const POSES := {
 		"r": ["hand_open_right.png", Vector2(183, 168), [Vector2(212, 512), Vector2(444, 512)]]},
 	"throw": {"l": ["hand_throw_left.png", Vector2(281, 165), [Vector2(1, 512), Vector2(254, 512)]],
 		"r": ["hand_throw_right.png", Vector2(136, 165), [Vector2(163, 512), Vector2(416, 512)]]},
+	# the objects' poses (9/12, Gemini, the grip pair as reference): a revolver up for the silver
+	# bullet, the pocket mirror held up, the horseshoe raised like a shield
+	"gun": {"l": ["hand_gun_left.png", Vector2(307, 167), [Vector2(3, 512), Vector2(228, 512)]],
+		"r": ["hand_gun_right.png", Vector2(187, 168), [Vector2(266, 512), Vector2(491, 512)]]},
+	"mirror": {"l": ["hand_mirror_left.png", Vector2(269, 146), [Vector2(2, 512), Vector2(195, 512)]],
+		"r": ["hand_mirror_right.png", Vector2(97, 146), [Vector2(172, 512), Vector2(365, 512)]]},
+	"horseshoe": {"l": ["hand_horseshoe_left.png", Vector2(321, 177), [Vector2(3, 512), Vector2(268, 512)]],
+		"r": ["hand_horseshoe_right.png", Vector2(145, 177), [Vector2(199, 512), Vector2(463, 512)]]},
 }
 
 ## The objects' poses (the ultis), until their Gemini pairs are in POSES: each one borrows a
