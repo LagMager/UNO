@@ -963,9 +963,18 @@ func _slide_to_pile(node: Node3D, card: Card, start: Transform3D) -> void:
 		var b := Basis(q0.slerp(q1, e)).scaled_local(s0.lerp(Vector3.ONE, e))
 		node.global_transform = Transform3D(b, p), 0.0, 1.0, dur)
 	await t.finished
-	node.global_transform = rest
-	node.queue_free()
+	_rest_on_pile(node, card)
 	land_fx(card)
+
+
+## The card that just landed stays on the pile as it fell (until the table redraws the pile):
+## freed on touchdown, the card under it showed through for a moment, so a color card seemed to
+## turn into the Wild beneath it while his hand finished the gesture.
+func _rest_on_pile(node: Node3D, card: Card) -> void:
+	var local := _pile_local(card, mini(_pile_root.get_child_count(), 2))
+	node.get_parent().remove_child(node)
+	_pile_root.add_child(node)
+	node.transform = local
 
 
 ## Flies a card from where it is to its place on the pile: it leaves with the
@@ -998,8 +1007,7 @@ func _fly_to_pile(node: Node3D, card: Card, start: Transform3D, launch: Vector3,
 	# it doesn't stop dead: a short slide on the wood
 	t.tween_property(node, "global_position", rest.origin, 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await t.finished
-	node.global_transform = rest
-	node.queue_free()
+	_rest_on_pile(node, card)
 	land_fx(card)
 
 
@@ -1272,7 +1280,7 @@ func land_player_card(card: Card) -> void:
 	t.tween_method(func(u: float) -> void:
 		node.global_transform = Transform3D(b, PILE + Vector3(0, 0.012 + (1.0 - u) * 0.06, 0.05 * (1.0 - u))), 0.0, 1.0, 0.14)
 	await t.finished
-	node.queue_free()
+	_rest_on_pile(node, card)
 	land_fx(card)
 
 
