@@ -4293,6 +4293,9 @@ func _arm_drop(a: Vector3, b: Vector3, turn: Basis, dur: float, rising := false)
 var _steal_node: Node3D = null
 var _steal_from := Transform3D()
 var _steal_u := -1.0          # <0: not flying yet (trembling in front of you); 0..1: the flight
+## Where it was in your fan, in the camera's space: the camera pushes in on his face as he
+## pulls, and the card stays with your fan on screen (not left behind in the room)
+var _steal_local := Transform3D()
 
 
 ## A card he is going to steal this round: it stays in your fan (where you can see it) until
@@ -4341,6 +4344,7 @@ func rival_steal(card: Card) -> void:
 	if was != null:
 		_steal_from = was        # out of your fan, from where you saw it
 	_steal_node.global_transform = _steal_from
+	_steal_local = camera.global_transform.affine_inverse() * _steal_from
 	_steal_u = -1.0
 	_steal_lift = 0.0
 	_steal_threads_k = 0.0
@@ -4451,9 +4455,22 @@ func _place_steal() -> void:
 	_draw_threads()
 	if _steal_node == null or not is_instance_valid(_steal_node):
 		return
+	if _steal_u < 0.0:
+		_steal_from = camera.global_transform * _steal_local
 	var cam_up := camera.global_basis.y
-	var to_him := (Vector3(0.0, TABLE_TOP + 0.3, 0.0) - _steal_from.origin).normalized()
-	var lifted := _steal_from.origin + cam_up * 0.055 * _steal_lift + to_him * 0.03 * _steal_lift
+	# (9/12: "cuando me roba no está saliendo la animación": it rose behind your fan, which is
+	# drawn over the scene, and was only seen once it flew. On the threads it goes with your
+	# cards, a little in front of them, rising straight up; flying, back into the scene)
+	var lifted := _steal_from.origin + cam_up * 0.055 * _steal_lift + camera.global_basis.z * 0.02
+	var mask := HAND_CARDS_LAYER if _steal_u < 0.0 else 1
+	for vi: Node in _steal_node.find_children("*", "VisualInstance3D", true, false):
+		(vi as VisualInstance3D).layers = mask
+		# (no scene light reaches your cards' layer: unshaded there, like the cards of your fan)
+		# (tinted like them too, see _new_player_card)
+		var m := (vi as GeometryInstance3D).material_override as BaseMaterial3D
+		if m != null:
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if _steal_u < 0.0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
+			m.albedo_color = Color(0.72, 0.68, 0.62) if _steal_u < 0.0 else Color.WHITE
 	if _steal_u < 0.0:
 		# it resists: shakes on the threads, harder as it rises
 		var j := 0.002 + 0.006 * _steal_lift * (0.6 + 0.4 * absf(sin(_time * 9.0)))
