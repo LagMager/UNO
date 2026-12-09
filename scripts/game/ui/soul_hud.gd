@@ -9,7 +9,7 @@ extends Control
 ##   ("Él roba 2", "Saca un Comodín de la nada"...). They slide in, older ones fade.
 
 const RYE := preload("res://assets/fonts/SpecialElite-Regular.ttf")
-const HAND := preload("res://assets/fonts/PatrickHand-Regular.ttf")
+const HAND := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")   # (was PatrickHand: "esa fuente horrible")
 const INK := Color("#120b08")
 const PAPER := Color("#e9dcbc")
 const BLOOD := Color("#c8321e")
@@ -36,6 +36,7 @@ var _deck := 0
 var _swing := 0.0
 var _swing_v := 0.0
 var _primed_name := ""
+var _gold := -1             # your money on the run (-1: none to show, the prologue)
 
 var _max := 20
 var _count := 20
@@ -120,6 +121,10 @@ func set_info(his_cards: int, deck: int) -> void:
 	_deck = deck
 
 
+func set_gold(n: int) -> void:
+	_gold = n
+
+
 func set_turn(mine: bool) -> void:
 	_turn_mine = mine
 
@@ -187,7 +192,7 @@ func _draw_soul() -> void:
 	# a rusted tin sign hung on two chains from a nail, top left: who has what, whose turn
 	# (9/12: the green chalk slate looked like a school game: "ponlo más rusty")
 	var nail := Vector2(176.0 * u, 14.0 * u)
-	var sz := Vector2(290.0, 156.0) * u
+	var sz := Vector2(300.0, 176.0) * u
 	draw_set_transform(nail, _swing, Vector2.ONE)
 	var top := Vector2(-sz.x * 0.5, 24.0 * u)
 	for side: float in [0.2, 0.8]:
@@ -209,33 +214,77 @@ func _draw_soul() -> void:
 		draw_circle(b + Vector2(1, 1.5) * u, 3.6 * u, Color(0, 0, 0, 0.5))
 		draw_circle(b, 3.4 * u, Color("#3a2418"))
 		draw_circle(b - Vector2(1, 1) * u, 1.4 * u, Color("#8a5a36"))
-	var row_y := [board.position.y + board.size.y * 0.3, board.position.y + board.size.y * 0.6]
-	_chalk_row(board, row_y[0], "Tú", _you, _you_pop, _you <= 5, u)
-	_chalk_row(board, row_y[1], _him_name, _him, _him_pop, false, u)
+	var chalk := Color(0.9, 0.83, 0.66, 0.95)
 	var chalk_dim := Color(0.88, 0.8, 0.64, 0.7)
-	# a chalk rule, then the small print: what he holds, what is left to draw
-	var ly := board.position.y + board.size.y * 0.72
+	var red := Color(0.85, 0.2, 0.08)
+	var low := _you <= 5
+	var x0 := board.position.x + 18.0 * u
+	# 1) your soul: what it is, and how much is left, big (9/12: "no deja claro mi vida")
+	var y1 := board.position.y + board.size.y * 0.24
+	_chalk_text(Vector2(x0, y1), "TU ALMA", int(17 * u), chalk_dim if _turn < 0.5 else chalk)
+	var big := str(_you)
+	var bfs := int(46 * u)
+	var bw := HAND.get_string_size(big, HORIZONTAL_ALIGNMENT_LEFT, -1, bfs).x
+	var bt: float = _you_pop.get("t", 9.0)
+	var bump := 1.0 + 0.25 * maxf(1.0 - bt / 0.35, 0.0)
+	var big_at := Vector2(board.end.x - 18.0 * u - bw, y1 + 18.0 * u)
+	_chalk_text(big_at, big, int(bfs * bump), red if low else chalk)
+	_chalk_text(big_at + Vector2(-46.0 * u, -6.0 * u), "fichas", int(16 * u), chalk_dim)
+	var n: int = _you_pop.get("n", 0)
+	if n != 0 and bt < 2.0:
+		var na := clampf(1.0 - (bt - 1.2) / 0.8, 0.0, 1.0)
+		_chalk_text(big_at + Vector2(-46.0 * u, -30.0 * u), ("%d" % n) if n < 0 else ("+%d" % n), int(22 * u), Color(red if n < 0 else Color(0.7, 0.95, 0.55), na))
+	# the chips themselves, in a row of fives: full ones you still have, hollow ones you lost
+	var total := maxi(_you_max, _you)
+	var per_row := 10
+	var r := 5.2 * u
+	var gap := 12.6 * u
+	var cy := y1 + 13.0 * u
+	for i: int in range(mini(total, 30)):
+		var row := i / per_row
+		var col := i % per_row
+		var c := Vector2(x0 + r + col * gap + (col / 5) * 4.0 * u, cy + row * gap)
+		if i < _you:
+			var tint: Color = CHIP_COLS[(i / 5) % CHIP_COLS.size()]
+			if low:
+				tint = red.lerp(Color.WHITE, 0.15 + 0.15 * sin(_time * 8.0))
+			draw_circle(c + Vector2(0.8, 1.2) * u, r, Color(0, 0, 0, 0.5))
+			draw_circle(c, r, tint)
+			draw_arc(c, r * 0.62, 0.0, TAU, 12, Color(1, 1, 1, 0.45), maxf(1.0 * u, 1.0))
+		else:
+			draw_arc(c, r * 0.9, 0.0, TAU, 12, Color(chalk_dim, 0.4), maxf(1.2 * u, 1.0))
+	# 2) his line, small: the arrow says whose turn it is
+	var y2 := board.position.y + board.size.y * 0.64
+	_chalk_text(Vector2(x0 + 22.0 * u, y2), _him_name, int(20 * u), chalk_dim)
+	var hs := str(_him)
+	var hw := HAND.get_string_size(hs, HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * u)).x
+	_chalk_text(Vector2(board.end.x - 18.0 * u - hw, y2), hs, int(20 * u), chalk_dim)
+	var ay: float = lerpf(y2, y1 + 18.0 * u, _turn) - 6.0 * u
+	var ax := board.position.x + 4.0 * u + sin(_time * 4.0) * 2.0 * u
+	var w := maxf(2.5 * u, 1.5)
+	draw_line(Vector2(ax, ay), Vector2(ax + 14.0 * u, ay), chalk, w)
+	draw_line(Vector2(ax + 14.0 * u, ay), Vector2(ax + 9.0 * u, ay - 4.0 * u), chalk, w)
+	draw_line(Vector2(ax + 14.0 * u, ay), Vector2(ax + 9.0 * u, ay + 4.0 * u), chalk, w)
+	# 3) the small print: his hand, the deck, your gold
+	var ly := board.position.y + board.size.y * 0.78
 	draw_line(Vector2(board.position.x + 14.0 * u, ly), Vector2(board.end.x - 14.0 * u, ly + 2.0 * u), Color(chalk_dim, 0.35), maxf(2.0 * u, 1.0))
-	var iy := board.position.y + board.size.y * 0.92
-	var ifs := int(21 * u)
-	var hand_txt := "Su mano  %d" % _his_cards
+	var iy := board.position.y + board.size.y * 0.95
+	var ifs := int(17 * u)
 	var hand_col := chalk_dim
 	if _his_cards == 1:
 		hand_col = Color(0.85, 0.2, 0.1, 0.75 + 0.25 * sin(_time * 9.0))     # one card: ¡UNO! coming
-	_chalk_text(Vector2(board.position.x + 16.0 * u, iy), hand_txt, ifs, hand_col)
-	var deck_txt := "Mazo  %d" % _deck
+	_chalk_text(Vector2(board.position.x + 16.0 * u, iy), "Su mano %d" % _his_cards, ifs, hand_col)
+	var deck_txt := "Mazo %d" % _deck
 	var dw := HAND.get_string_size(deck_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ifs).x
-	_chalk_text(Vector2(board.end.x - 16.0 * u - dw, iy), deck_txt, ifs, chalk_dim)
-	# a doodle in the corner: a little chalk skull grinning (his mark on the slate)
-	_chalk_skull(Vector2(board.get_center().x + 4.0 * u, iy - 9.0 * u), 7.0 * u)
-	# the chalk arrow slides to whoever plays
-	var ay: float = lerpf(row_y[1], row_y[0], _turn) - 7.0 * u
-	var ax := board.position.x + 12.0 * u + sin(_time * 4.0) * 2.0 * u
-	var chalk := Color(0.9, 0.83, 0.66, 0.95)
-	var w := maxf(2.5 * u, 1.5)
-	draw_line(Vector2(ax, ay), Vector2(ax + 20.0 * u, ay), chalk, w)
-	draw_line(Vector2(ax + 20.0 * u, ay), Vector2(ax + 13.0 * u, ay - 6.0 * u), chalk, w)
-	draw_line(Vector2(ax + 20.0 * u, ay), Vector2(ax + 13.0 * u, ay + 6.0 * u), chalk, w)
+	_chalk_text(Vector2(board.get_center().x - dw * 0.5, iy), deck_txt, ifs, chalk_dim)
+	if _gold >= 0:
+		var gold_txt := "Oro %d" % _gold
+		var gw := HAND.get_string_size(gold_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, ifs).x
+		var gx := board.end.x - 16.0 * u - gw
+		_chalk_text(Vector2(gx, iy), gold_txt, ifs, Color(0.95, 0.78, 0.35, 0.95))
+		var coin := Vector2(gx - 9.0 * u, iy - 5.0 * u)
+		draw_circle(coin, 4.5 * u, Color(0.85, 0.62, 0.2))
+		draw_arc(coin, 2.6 * u, 0.0, TAU, 10, Color(0.55, 0.36, 0.1), maxf(1.0 * u, 1.0))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

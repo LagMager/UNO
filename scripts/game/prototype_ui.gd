@@ -158,6 +158,8 @@ func _ready() -> void:
 	table_stage.hand_row = hand_dock.hand_row
 	table_stage.rest_xf = hand_dock.rest_xf
 	table_stage.hovered_card = hand_dock.hovered_index
+	table_stage.gold_source = func() -> int:
+		return run_session.map_run_state.gold if run_session != null and run_session.map_run_state != null else -1
 	# drawing is a click on the deck on the table (the button is gone)
 	table_stage.draw_action = hand_dock.request_draw
 	table_stage.cinematic = func() -> bool: return (dialogue != null and dialogue.is_cinematic()) or (onboarding != null and onboarding.is_open())
