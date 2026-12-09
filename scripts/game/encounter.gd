@@ -638,14 +638,14 @@ func rival_intent() -> Array[String]:
 	if phase != PHASE_PLAYER:
 		return out
 	if rushing(completed_rounds + 1) and has_power("conjure_wild"):
-		out.append("b:Se cansó de jugar: cada ronda saca un +4 de la nada")
+		out.append("b:Saca un +4 cada ronda")
 	elif rounds_to_rush() > 0 and rounds_to_rush() <= 3:
-		out.append("b:En %d %s se cansa de jugar" % [rounds_to_rush(), "ronda" if rounds_to_rush() == 1 else "rondas"])
+		out.append("b:Se cansa en %d" % rounds_to_rush())
 	var target := steal_target()
 	if target != null:
-		out.append("b:Esta ronda te roba tu %s" % card_label(target))
+		out.append("b:Te roba: %s" % card_label(target))
 	if enemy_hand.size() == 1:
-		out.append("n:Le queda una carta")
+		out.append("n:Le queda 1")
 	return out
 
 
@@ -660,47 +660,41 @@ func preview_play(card: Card) -> Array[String]:
 	var combo := _plays_this_turn > 0 or (card.kind == Card.Kind.NUMBER and top != null and top.kind == Card.Kind.NUMBER 		and top.number == card.number and top.color != card.color)
 	var next_streak := streak + (2 if combo else 1)
 	if combo:
-		out.append("g:¡Combo! Racha +2")
+		out.append("g:Combo")
 	if card.draw_penalty > 0:
 		var bonus := clampi(next_streak - 1, 0, STREAK_CAP)
 		var hurt: int = (card.draw_penalty if profile.get("hurt_by_eating", false) else card.get_damage()) + bonus
-		var line := "Come %d: le quitas %d %s" % [card.draw_penalty, hurt, "alma" if hurt == 1 else "almas"]
-		if bonus > 0:
-			line += " (racha +%d)" % bonus
-		out.append("g:" + line)
+		out.append("g:-%d a él" % hurt)
 		if profile.get("pot_bets", false):
-			out.append("g:El bote es tuyo: %d fichas" % (pot_total() + 2))
-	elif profile.get("pot_bets", false):
-		out.append("n:Una ficha al bote (queda en %d)" % (pot_total() + 2))
+			out.append("g:Bote +%d" % (pot_total() + 2))
 	if card.skips_next_uno:
-		out.append("g:Le quitas su turno")
+		out.append("g:Sin turno")
 	if card.extra_actions > 0:
-		out.append("g:Juegas otra vez")
+		out.append("g:Otra")
 	if player_hand.size() == 2:
-		out.append("n:Te queda una: ¡canta UNO!")
+		out.append("n:¡UNO!")
 	elif player_hand.size() == 1:
-		out.append("g:¡Golpe total!")
+		out.append("g:Golpe total")
 	if steal_target() == card:
-		out.append("g:Se la salvas de su robo")
+		out.append("g:La salvas")
 	# his answer (nothing he does is a mystery at his own table: he only cheats)
 	if card.skips_next_uno or card.extra_actions > 0:
 		return out
 	if rushing(completed_rounds + 1) and has_power("conjure_wild"):
-		out.append("b:Responde con un +4 de la nada: -%d" % (4 + int(profile.get("penalty_bonus", 0))))
+		out.append("b:+4: -%d" % (4 + int(profile.get("penalty_bonus", 0))))
 		return out
 	if card.is_wild():
-		out.append("n:Tú eliges el color")
 		return out
 	var color := card.color
 	var answer := EnemyAI.choose_card(enemy_hand, func(c: Card) -> bool: return CardSystem.can_play_card(c, card, color), profile["prioritize_actions"])
 	if answer == -1:
 		if has_power("conjure_wild"):
 			var four := Card.new(Card.CardColor.WILD, Card.Kind.WILD_DRAW_FOUR if has_power("conjure_four") else Card.Kind.WILD)
-			out.append("b:No tiene respuesta: saca un %s de la nada%s" % [card_label(four), (": -%d" % penalty_cost(four)) if four.draw_penalty > 0 else ""])
+			out.append(("b:+4: -%d" % penalty_cost(four)) if four.draw_penalty > 0 else "b:Comodín")
 		else:
-			out.append("g:No tiene respuesta: roba")
+			out.append("g:Roba")
 	elif enemy_hand[answer].draw_penalty > 0:
-		out.append("b:Te responde con un %s: -%d" % [card_label(enemy_hand[answer]), penalty_cost(enemy_hand[answer])])
+		out.append("b:+%d: -%d" % [enemy_hand[answer].draw_penalty, penalty_cost(enemy_hand[answer])])
 	return out
 
 
@@ -711,7 +705,7 @@ func preview_draw() -> Array[String]:
 		return out
 	out.append("n:Robas y pasas")
 	if streak > 1:
-		out.append("b:Pierdes tu racha de %d" % streak)
+		out.append("b:Racha a 0")
 	return out
 
 
