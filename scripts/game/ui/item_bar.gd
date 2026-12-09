@@ -54,6 +54,8 @@ func announce(id: String, item_name: String, line: String) -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# the pictures are pixel art (40 px, like the 3D's pixels): drawn without smoothing
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
@@ -155,7 +157,7 @@ func _draw() -> void:
 			if charge > 0.0:
 				draw_arc(c, rad, -PI * 0.5, -PI * 0.5 + TAU * minf(charge, 1.0), 40, Color(GOLD if charge >= 1.0 else Color(0.85, 0.45, 0.2), a), 3.0 * u)
 		if spent:
-			draw_line(r.position + Vector2(8, 8) * u, r.end - Vector2(8, 8) * u, Color(0.6, 0.15, 0.1, 0.8 * a), 2.5 * u)
+			_messy_x(r.grow(-6.0 * u), u, a, i)
 		var key: String = it.get("key", "")
 		if key != "" and not spent:
 			var kc := r.position + Vector2(12.0, r.size.y / u - 12.0) * u
@@ -215,6 +217,28 @@ func _draw_announce(u: float) -> void:
 		var ln: String = _ann["line"]
 		var lw := FONT.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, line_fs).x
 		_text(Vector2(mid.x - lw * 0.5, ny + 34.0 * u), ln, line_fs, Color(GOLD, ta))
+
+
+## Spent: crossed out by hand, a quick messy X in red ink (two strokes that overshoot, wobble
+## and go over themselves once), the same each frame.
+func _messy_x(r: Rect2, u: float, a: float, seed_i: int) -> void:
+	var ink := Color(0.72, 0.12, 0.08, 0.9 * a)
+	var strokes := [[r.position + Vector2(-2, 3) * u, r.end + Vector2(3, -1) * u],
+		[Vector2(r.end.x + 1.0 * u, r.position.y - 2.0 * u), Vector2(r.position.x - 3.0 * u, r.end.y + 2.0 * u)]]
+	for k: int in range(2):
+		var p0: Vector2 = strokes[k][0]
+		var p1: Vector2 = strokes[k][1]
+		var nrm := (p1 - p0).orthogonal().normalized()
+		for pass_i: int in range(2):
+			var pts := PackedVector2Array()
+			var n := 9
+			for j: int in range(n + 1):
+				var f := float(j) / n
+				var wob := sin(f * 7.0 + seed_i * 2.3 + k * 1.7 + pass_i * 2.9) * 2.2 * u
+				wob += sin(f * 17.0 + seed_i + k * 4.1 + pass_i) * 0.9 * u
+				pts.append(p0.lerp(p1, f) + nrm * (wob + (pass_i * 2.0 - 1.0) * 1.1 * u))
+			var w := (3.4 if pass_i == 0 else 2.0) * u
+			draw_polyline(pts, Color(ink, ink.a * (1.0 if pass_i == 0 else 0.7)), w, true)
 
 
 ## Hovered: a dark card under the slots, right-aligned, with the name, its kind, what it does and
