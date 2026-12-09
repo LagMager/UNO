@@ -52,6 +52,11 @@ text = "Elige un rival"
 visible = false
 layout_mode = 2
 
+[node name="ItemsDuel" type="Button" parent="Panel/Padding/Choices"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "Duelo con objetos contra el Diablo"
+
 [node name="ThreeEncounters" type="Button" parent="Panel/Padding/Choices"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
