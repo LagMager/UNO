@@ -73,6 +73,10 @@ var enemy_allout_pot := 0
 ## from you costs him one more soul per step of it (capped): playing on and on keeps paying more.
 var streak := 0
 const STREAK_CAP := 5
+## The combo your last card made ("" none): "number" (same number, another color: you turned the
+## table) or "chain" (a second card in the same turn). A combo is one more step of streak.
+var last_combo := ""
+var _plays_this_turn := 0
 
 
 func _init() -> void:
@@ -117,6 +121,8 @@ func new_game(starting_player_health: int = STARTING_HEALTH) -> void:
 	pot_player = 0
 	pot_enemy = 0
 	streak = 0
+	last_combo = ""
+	_plays_this_turn = 0
 	_new_action()
 	enemy_health = enemy_profile()["health"]
 	completed_rounds = 0
@@ -180,9 +186,16 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 	_just_drawn = null
 	_turn_start_hand = player_hand.duplicate()
 	player_hand.remove_at(index)
+	var before_top := top_card()
+	last_combo = ""
+	if _plays_this_turn > 0:
+		last_combo = "chain"
+	elif card.kind == Card.Kind.NUMBER and before_top != null and before_top.kind == Card.Kind.NUMBER 			and before_top.number == card.number and before_top.color != card.color:
+		last_combo = "number"
+	_plays_this_turn += 1
 	_play_to_discard(card, wild_color)
 	_bet("player", card)
-	streak += 1
+	streak += 2 if last_combo != "" else 1
 	var damage: int = card.get_damage()
 	if enemy_profile().get("hurt_by_eating", false):
 		damage = card.draw_penalty            # (only what he eats hurts him)
@@ -243,6 +256,7 @@ func draw_player_card() -> bool:
 	_new_action()
 	_turn_start_hand = player_hand.duplicate()
 	streak = 0
+	last_combo = ""
 	var had := player_hand.size()
 	if _draw_to(player_hand, 1) == 0:
 		_log("No queda carta para robar; se acaba tu turno.")
@@ -279,6 +293,7 @@ func _complete_round() -> void:
 		# (no timed attack any more: he only hurts you with a reason, a +2/+4 or his Golpe total)
 
 		_player_actions = 1
+		_plays_this_turn = 0
 		if _skip_player_turn:
 			_skip_player_turn = false
 			_log("Perdiste tu acción UNO.")
@@ -641,7 +656,11 @@ func preview_play(card: Card) -> Array[String]:
 	if phase != PHASE_PLAYER or card == null or not can_play(card):
 		return out
 	var profile := enemy_profile()
-	var next_streak := streak + 1
+	var top := top_card()
+	var combo := _plays_this_turn > 0 or (card.kind == Card.Kind.NUMBER and top != null and top.kind == Card.Kind.NUMBER 		and top.number == card.number and top.color != card.color)
+	var next_streak := streak + (2 if combo else 1)
+	if combo:
+		out.append("g:¡Combo! Racha +2")
 	if card.draw_penalty > 0:
 		var bonus := clampi(next_streak - 1, 0, STREAK_CAP)
 		var hurt: int = (card.draw_penalty if profile.get("hurt_by_eating", false) else card.get_damage()) + bonus
