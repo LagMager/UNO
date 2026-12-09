@@ -6,6 +6,9 @@ extends SkeletonModifier3D
 ## fan); 1: at rest. Applied after the animation, like rival_tics.gd.
 
 var want := 0.0
+## How fast the hand leaves the table to take cards up (per second; the greet needs it quick, the
+## hand swung through the table on its way to the hat). Picking up a hand: a real lift, not a snap.
+var lift_rate := 1.6
 var _w := 1.0   # he sits down with his hands on the table (no cards yet)
 var _pose := {}   # bone index -> rotation in the rest pose
 
@@ -30,7 +33,7 @@ func _process_modification_with_delta(delta: float) -> void:
 	# slow, like putting something down (and a little quicker picking the cards up)
 	# (letting go of the rest is quick: blended bone by bone over a second, the hand swung down
 	# through the table on its way to the hat)
-	_w = move_toward(_w, want, delta * (6.0 if want < _w else 1.0))
+	_w = move_toward(_w, want, delta * (lift_rate if want < _w else 1.0))
 	if _w <= 0.0:
 		return
 	var s := _w * _w * (3.0 - 2.0 * _w)

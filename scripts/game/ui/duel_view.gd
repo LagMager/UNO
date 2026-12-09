@@ -397,6 +397,7 @@ func set_rival(kind: String) -> void:
 
 
 var _tics: SkeletonModifier3D
+var _fan_rising := false   # he is calling cards into an empty hand: it lifts off the table for them
 var _rest_hand = null   # (devil_rest_hand.gd) the Devil: his card hand rests when he has none
 
 
@@ -623,7 +624,10 @@ func _process(delta: float) -> void:
 		_tics.set("rest_right", _rest_hand != null and _rest_hand.want > 0.5)
 	if _rest_hand != null:
 		# empty-handed and not busy with a card: the hand goes down to the table
-		_rest_hand.want = 1.0 if _hand_count == 0 and not _held_visible and _current != "greet" else 0.0
+		# (when he calls cards with an empty hand it already rises to meet them: 9/12, it went
+		# straight into the grip as the first card arrived)
+		_rest_hand.want = 1.0 if _hand_count == 0 and not _held_visible and _current != "greet" and not _fan_rising else 0.0
+		_rest_hand.lift_rate = 6.0 if _current == "greet" else 1.6
 	if _smoke != null and _smoke.visible:
 		var head := _skeleton.find_bone("head")
 		var head_xf := _skeleton.global_transform * _skeleton.get_bone_global_pose(head)
@@ -4489,6 +4493,7 @@ func _devil_summon(count: int) -> void:
 	while _arm_busy:
 		await get_tree().process_frame
 	_arm_busy = true
+	_fan_rising = true
 	if _current != "idle":
 		_play("idle", 0.4)
 	# the "come here" of the whole arm, not of the fingers alone: the arm goes out toward the
@@ -4555,6 +4560,7 @@ func _devil_summon(count: int) -> void:
 	_arm.tap_curl = 1.15
 	_arm.pole = ELBOW_OUT
 	_arm_fn = Callable()
+	_fan_rising = false
 	_arm_busy = false
 
 
