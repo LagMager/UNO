@@ -91,7 +91,7 @@ const DevilLines := preload("res://scripts/content/devil_prologue.gd")
 ## He has already said something about this round (prototype_ui then skips its round taunt).
 var barked_this_round := false
 ## Your turn has a fuse: when it burns out you draw and pass on your own.
-const TURN_TIME := 12.0
+const TURN_TIME := 15.0
 var _turn_left := TURN_TIME
 var _tick_at := 0
 var _timed_out := false   # the draw that comes is the fuse's: he comments the clock, not the draw
@@ -676,7 +676,7 @@ func _deal_rival(count: int) -> void:
 
 
 ## The deal at a quicker pace than life (and back to the table's own after it).
-const DEAL_TEMPO := 1.5
+const DEAL_TEMPO := 1.3
 
 
 func _deal_tempo(on: bool) -> void:
@@ -851,7 +851,7 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			_caption_show("Robas una y pasas")
 		else:
 			_caption_show("Pasas el turno")
-		await _wait(0.5)
+		await _wait(0.75)
 	if run != _run: return
 
 	if encounter.result == "Victory":
@@ -1141,7 +1141,7 @@ func end_round_unplayed() -> void:
 
 
 ## The replay of a round runs this much quicker than life (the user: "más frenético").
-const TEMPO := 1.55
+const TEMPO := 1.3
 
 
 func _set_busy(value: bool) -> void:
@@ -1551,7 +1551,6 @@ func _combo_fx(encounter: RefCounted) -> void:
 		return
 	if combo != "":
 		_caption_show("¡Mismo número!" if combo == "number" else "¡Cadena!")
-		_popup("+2 racha", duel.chips_screen_pos() + Vector2(40, -20))
 		_react("combo")
 	else:
 		_caption_show("¡Racha x%d!" % st)

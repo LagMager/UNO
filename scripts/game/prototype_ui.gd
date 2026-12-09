@@ -750,7 +750,8 @@ func render() -> void:
 	reward_panel.render_rewards(run_session)
 	action_log_panel.render_log(encounter)
 	# the play-by-play is a testing aid: a real game (the bet, the map) reads the table itself
-	action_log_panel.visible = not (run_session.mode in [RunSessionScript.MODE_PROLOGUE, RunSessionScript.MODE_MAP])
+	# (9/12: "quita de debug ese log de acciones": the table and its notes say it all now)
+	action_log_panel.visible = false
 	hand_dock.render_dock(run_session)
 	table_stage.sync_now(encounter)
 	update_layout()
