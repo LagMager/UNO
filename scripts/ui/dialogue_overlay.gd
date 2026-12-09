@@ -37,7 +37,7 @@ const BUBBLE_W := 400.0          # beside the speaker: it never covers the scene
 const NUDGE_AFTER := 4.0
 const TYPE_FONT := preload("res://assets/fonts/SpecialElite-Regular.ttf")
 const HAND_FONT := preload("res://assets/fonts/PatrickHand-Regular.ttf")   # the bubbles: hand-lettered (OFL)
-const CHARS_PER_SECOND := 52.0
+const CHARS_PER_SECOND := 68.0
 ## Who talks how: a voice (syllables per letter, sfx_duelo.py) and a bubble of their own.
 const VOICES := {
 	"devil": ["res://assets/sfx/voice_devil_0.wav", "res://assets/sfx/voice_devil_1.wav", "res://assets/sfx/voice_devil_2.wav", "res://assets/sfx/voice_devil_3.wav", "res://assets/sfx/voice_devil_4.wav"],
@@ -753,9 +753,9 @@ func _emphasis(raw: String) -> Array:
 	for i: int in range(1, plain.length()):
 		var c := plain[i - 1]
 		if c in [".", "?", "!", ":"] and plain[i] == " ":
-			speed[i] = minf(speed[i], 0.12)
+			speed[i] = minf(speed[i], 0.25)
 		elif c == "," and plain[i] == " ":
-			speed[i] = minf(speed[i], 0.3)
+			speed[i] = minf(speed[i], 0.5)
 	return [plain, code, speed, stress]
 
 

@@ -27,27 +27,17 @@ const PLAYER := "TÚ"
 
 ## Before the first card. The shot is built up as it is read.
 const INTRO: Array[Dictionary] = [
-	{"who": "", "text": "La cantina se vacía. El piano se calla a media canción.", "cue": "dark"},
-	{"who": "", "text": "Al fondo, bajo una lámpara, hay una mesa que hace un momento no estaba.", "cue": "lamp"},
-	{"who": "", "text": "La silla de enfrente está vacía. Hasta que deja de estarlo.", "cue": "appear"},
-	{"who": DEVIL, "text": "Siéntate, forastero. Juguemos una mano.", "cue": "close"},
-	{"who": PLAYER, "text": "No me queda nada que apostar.", "cue": "sit"},
-	{"who": DEVIL, "text": "Ya lo veo. Sin un peso, sin caballo, sin nadie que te espere."},
-	{"who": DEVIL, "text": "Mira esto.", "cue": "tower"},
-	{"who": DEVIL, "text": "Cada ficha de esa torre fue un alma. Seiscientas sesenta y seis. Todas me las gané en esta mesa."},
-	{"who": DEVIL, "text": "Te presto veinte.", "cue": "chips"},
-	{"who": DEVIL, "text": "No son fichas, forastero. Es *tu alma*, contada en fichas."},
-	{"who": DEVIL, "text": "Si me ganas, te llevas la torre entera. Todas esas almas, tuyas."},
-	{"who": PLAYER, "text": "¿Y cómo se te gana?"},
-	{"who": DEVIL, "text": "Apostando. Cada carta que tires, una ficha tuya al *bote*. Yo igualo, carta por carta."},
-	{"who": DEVIL, "text": "El que haga _comer_ al otro, con un +2, un +4 o un ¡UNO! lento, se lleva el bote entero."},
-	{"who": DEVIL, "text": "Y lo que yo me coma lo pago en almas de mi torre. Si la torre se acaba, ganas."},
-	{"who": DEVIL, "text": "Si se te acaban las tuyas, te _quedas_."},
-	{"who": DEVIL, "text": "Ah, y hago ^trampa^. Es *mi* baraja."},
-	{"who": PLAYER, "text": "Voy con todo."},
-	{"who": DEVIL, "text": "¿_Seguro_?"},
+	{"who": "", "text": "La cantina se vacía y el piano se calla.", "cue": "dark"},
+	{"who": "", "text": "Al fondo, bajo una lámpara, hay una mesa que antes no estaba.", "cue": "lamp"},
+	{"who": "", "text": "Y alguien sentado en ella.", "cue": "appear"},
+	{"who": DEVIL, "text": "Siéntate, forastero, juguemos una mano.", "cue": "close"},
+	{"who": PLAYER, "text": "No tengo nada que apostar.", "cue": "sit"},
+	{"who": DEVIL, "text": "Esa torre son 666 almas, todas ganadas en esta mesa.", "cue": "tower"},
+	{"who": DEVIL, "text": "Te presto veinte fichas: son *tu alma*.", "cue": "chips"},
+	{"who": DEVIL, "text": "Cada carta que tires pone una ficha en el *bote*, y quien haga _comer_ al otro se lo lleva."},
+	{"who": DEVIL, "text": "Tumba mi torre y ganas, quédate sin fichas y te _quedas_."},
+	{"who": DEVIL, "text": "Y hago ^trampa^, es mi baraja."},
 	{"who": PLAYER, "text": "Reparte.", "cue": "deal"},
-	{"who": DEVIL, "text": "No hace falta firmar nada. Ya te _sentaste_."},
 	{"who": "", "text": "La luz de la lámpara se vuelve roja.", "cue": "red"},
 ]
 
@@ -57,34 +47,32 @@ const INTRO: Array[Dictionary] = [
 const TUTORIAL := {
 	# right after the intro, before the first card
 	"start": [
-		{"who": DEVIL, "text": "Esa carta del centro manda.", "point": "pile"},
-		{"who": DEVIL, "text": "Tira una del mismo color o del mismo número. Haz clic en ella.", "point": "hand"},
-		{"who": DEVIL, "text": "Cada carta que tiras, una ficha al bote. Hazme *comer* y te lo llevas todo."},
+		{"who": DEVIL, "text": "La carta del centro manda: tira una de su color o de su número.", "point": "pile"},
+		{"who": DEVIL, "text": "Pasa el ratón por tus cartas y verás qué te cuesta cada una.", "point": "hand"},
 	],
 	# the player's turn and nothing in hand matches
 	"no_match": [
-		{"who": DEVIL, "text": "¿Nada? Toca el mazo y roba. Se te acaba el turno.", "point": "draw"},
+		{"who": DEVIL, "text": "¿Nada te sirve? Toca el mazo: robas y pasas.", "point": "draw"},
 	],
 	# the first time a +2/+4 costs you chips
 	"first_attack": [
-		{"who": DEVIL, "text": "El bote es mío. Y cada carta que te hago comer, me la cobro de tu alma.", "point": "health"},
-		{"who": DEVIL, "text": "Cuando no te quede ninguna... ^bang^."},
+		{"who": DEVIL, "text": "Cada carta que te hago comer te cuesta fichas.", "point": "health"},
 	],
 	# a Wild card is in the player's hand
 	"wild": [
-		{"who": DEVIL, "text": "Un Comodín. Va sobre cualquier carta y tú eliges el color.", "point": "hand"},
+		{"who": DEVIL, "text": "Un Comodín va sobre cualquier carta y tú eliges el color.", "point": "hand"},
 	],
 	# a Replay or Skip card is in the player's hand
 	"action": [
-		{"who": DEVIL, "text": "Esa es especial. Repetir: tiras otra. Salto: me quedo sin jugar. +2: me como dos y el bote es tuyo.", "point": "hand"},
+		{"who": DEVIL, "text": "Repetir te deja tirar otra, Salto me deja sin turno y un +2 me hace comer.", "point": "hand"},
 	],
 	# the player is down to two cards
 	"all_out": [
-		{"who": DEVIL, "text": "Vacía tu mano y me das un golpe de tres. Si llegas.", "point": "hand"},
+		{"who": DEVIL, "text": "Vacía la mano y me das un golpe de tres.", "point": "hand"},
 	],
 	# the player is down to one card: the UNO call (the reflex duel)
 	"growth": [
-		{"who": DEVIL, "text": "Si te quedas con una, la cantas antes que yo.", "point": "hand"},
+		{"who": DEVIL, "text": "Con una sola carta, canta ¡UNO! antes que yo.", "point": "hand"},
 	],
 }
 
@@ -93,15 +81,13 @@ const TUTORIAL := {
 ## afterwards only the first line is said in passing.
 const POWER_LINES := {
 	"conjure_wild": [
-		{"who": DEVIL, "text": "¿Sin cartas? Yo no robo, forastero. Las *invento*.", "point": "pile"},
-		{"who": DEVIL, "text": "Y lo que invento siempre es un +4. _Siempre._"},
+		{"who": DEVIL, "text": "¿Sin cartas? Yo no robo, las *invento*, y siempre es un +4.", "point": "pile"},
 	],
 	"marked_cards": [
-		{"who": DEVIL, "text": "Sé lo que tienes en la mano. Pido el color que menos tienes.", "point": "hand"},
+		{"who": DEVIL, "text": "Sé lo que tienes: pido el color que menos tienes.", "point": "hand"},
 	],
 	"steal_card": [
-		{"who": DEVIL, "text": "Esa me gusta. Me la quedo.", "point": "hand"},
-		{"who": DEVIL, "text": "Cada dos rondas me llevo la mejor que tengas."},
+		{"who": DEVIL, "text": "Esa me gusta, me la quedo.", "point": "hand"},
 	],
 }
 
@@ -137,11 +123,9 @@ const HIT_TAUNTS: Array[String] = [
 
 ## After the inevitable loss; then the map run begins.
 const OUTRO: Array[Dictionary] = [
-	{"who": DEVIL, "text": "Se acabó."},
-	{"who": DEVIL, "text": "No pongas esa cara. Nadie me gana la primera mano.", "cue": "close"},
-	{"who": DEVIL, "text": "Tu alma se va conmigo. *Allá abajo*."},
-	{"who": DEVIL, "text": "Si la quieres de vuelta, baja a buscarla."},
-	{"who": DEVIL, "text": "Llega al fondo y jugamos otra. ^Doble o nada^."},
+	{"who": DEVIL, "text": "Se acabó, nadie me gana la primera mano.", "cue": "close"},
+	{"who": DEVIL, "text": "Tu alma se viene conmigo, *allá abajo*."},
+	{"who": DEVIL, "text": "Baja a buscarla y jugamos otra, ^doble o nada^."},
 ]
 
 
