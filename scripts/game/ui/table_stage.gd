@@ -9,6 +9,7 @@ extends Control
 ## True while a round is being replayed; the hand should not accept clicks then.
 signal busy_changed(busy: bool)
 signal devil_bark(text: String)   # a line he says in passing (prototype_ui shows it in his bubble)
+signal item_used(id: String)   # one of your objects did its thing (the tray lights it)
 signal hands_changed            # the table changed a hand on its own (the UNO duel): redraw the dock
 
 const DuelViewScript = preload("res://scripts/game/ui/duel_view.gd")
@@ -72,6 +73,9 @@ var can_draw: Callable = Callable()
 var hovered_card: Callable = Callable()
 ## Set by the main UI: your gold on the run (-1: none, the prologue).
 var gold_source: Callable = Callable()
+## Use one of your objects (prototype_ui.use_item): called with its id, from a key (1/2/3) or a
+## click on its tag.
+var item_action: Callable = Callable()
 ## What he is about to do (under him) and what the card under your mouse would do (over your
 ## hand): every choice shows its price before you make it. And your streak, over your chips.
 var _intent_panel: PanelContainer
@@ -87,6 +91,9 @@ var _preview_key := ""
 
 
 const SoulHudScript := preload("res://scripts/game/ui/soul_hud.gd")
+const ItemBarScript := preload("res://scripts/game/ui/item_bar.gd")
+## Your objects, top right (item_bar.gd).
+var item_bar: Control
 const DevilLines := preload("res://scripts/content/devil_prologue.gd")
 ## He has already said something about this round (prototype_ui then skips its round taunt).
 var barked_this_round := false
@@ -222,6 +229,11 @@ func _ready() -> void:
 	soul_vp.add_child(soul)
 	add_child(soul_px)
 	duel.chips_changed.connect(soul.chip_lost)
+	item_bar = ItemBarScript.new()
+	add_child(item_bar)
+	item_used.connect(func(id: String) -> void:
+		var real := "espejo" if id == "espejo_armed" else id
+		item_bar.announce(real, ITEM_NAMES.get(real, real), ITEM_LINES.get(id, "")))
 	move_child(_caption, -1)
 	move_child(_flash, -1)
 	resized.connect(_layout)
@@ -271,6 +283,8 @@ func _process(delta: float) -> void:
 		soul.set_pot(duel.pot_count())
 		soul.set_info(duel._hand_count, _draw_count)
 		soul.set_gold(int(gold_source.call()) if gold_source.is_valid() else -1)
+		item_bar.set_slots(_item_tags(), Encounter.INVENTORY_SLOTS)
+		item_bar.visible = not _in_cinematic and not _defeated
 	_time += delta
 	_fear = maxf(_fear - delta * 0.6, 0.0) if not _aimed_at else minf(_fear + delta * 3.0, 1.0)
 	if not _animating:
@@ -866,7 +880,11 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 	# round = what he holds now - what he held + what he played (a draw, a fresh hand
 	# after playing his last card, several draws in one round)
 	var hand_count: int = before["enemy_count"]
-	var to_draw: int = encounter.enemy_hand.size() - hand_count + new_cards.size() - enemy_penalty_drawn
+	var mirrored := 0
+	for used: Dictionary in encounter.powers_used:
+		if used["power"] == "penalty" and str(used.get("item", "")) == "espejo":
+			mirrored += (used["drawn"] as Array).size()
+	var to_draw: int = encounter.enemy_hand.size() - hand_count + new_cards.size() - enemy_penalty_drawn - mirrored
 	hand_count += enemy_penalty_drawn
 	if OS.get_environment("DBG_HAND") != "":
 		print("DBG round before=%d fan=%d after=%d new=%d powers=%s log=%s" % [hand_count, duel._hand_count, encounter.enemy_hand.size(), new_cards.size(), encounter.powers_used.map(func(u): return u["power"]), encounter.events.slice(0, 6)])
@@ -924,8 +942,23 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 		if penalties.has(card.get_instance_id()):
 			# his +2/+4: the cards jump off the deck into your hand, then he collects what they cost
 			var pen: Dictionary = penalties[card.get_instance_id()]
+			if pen["target"] == "enemy":
+				# your mirror sent it back: he takes them off the deck, his souls go
+				var n_back: int = (pen["drawn"] as Array).size()
+				await _mirror_back(card, pen)
+				if run != _run: return
+				hand_count += n_back
+				var back_m := mini(healed_left, int(pen.get("back", 0)))
+				healed_left -= back_m
+				await _soul_back(card.draw_penalty, back_m)
+				if run != _run: return
+				if encounter.result == "Victory":
+					duel.rival_defeat()
+					_finish(run)
+					return
 			player_damage -= int(pen["damage"])
-			await _penalty_on_you(card, pen, encounter)
+			if pen["target"] == "player":
+				await _penalty_on_you(card, pen, encounter)
 			if run != _run: return
 			if encounter.result == "Defeat" and player_damage <= 0:
 				await _finisher(run)
@@ -1012,6 +1045,17 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 func _penalty_on_you(card: Card, pen: Dictionary, encounter: RefCounted) -> void:
 	var run := _run
 	var n: int = card.draw_penalty
+	if str(pen.get("item", "")) == "herradura":
+		# the horseshoe: it bounces off (a clang, a gold flash, the hand shows it), nothing to eat
+		soul.log_line("La herradura te salva del %s" % card.get_label(), "good")
+		set_hand_pose(-1, "horseshoe", 1.3)
+		_nudge(-1, Vector2(30, -70), 0.5)
+		duel.impact(0.9, Vector3(0, -1, 0.4))
+		duel._sfx(duel.HAMMER, -2.0, 1.6)
+		_gold_flash()
+		item_used.emit("herradura")
+		await _wait(0.9)
+		return
 	_caption_show("¡Roba %d!" % n)
 	_power_flash()
 	duel.impact(1.6, Vector3(0, -1, 0.4))
@@ -1431,7 +1475,7 @@ func _hand_fidget() -> void:
 func _soul_back(amount: int, back: int) -> void:
 	if amount <= 0:
 		return
-	duel.rival_hurt()
+	duel.rival_hurt(0.7 + 0.15 * amount)
 	_popup("-%d" % amount, duel.tower_screen_pos() if duel._tower_presented else duel.head_screen_pos())
 	soul.log_line("Se come %d: %d %s de su torre" % [amount, amount, "alma" if amount == 1 else "almas"], "good")
 	await duel.tower_pay(amount, back)
@@ -1557,20 +1601,86 @@ func _combo_fx(encounter: RefCounted) -> void:
 		_react("streak")
 	duel.impact(0.8 + 0.12 * minf(st, 8), Vector3(0, -1, 0))
 	duel.shake(0.5 + 0.08 * minf(st, 8))
-	var t := create_tween()
-	t.tween_property(_flash, "color", Color(1.0, 0.78, 0.3, 0.16), 0.06)
-	t.tween_property(_flash, "color", Color(1.0, 0.78, 0.3, 0.0), 0.45)
-	t.tween_callback(func() -> void: _flash.color = Color(1, 0.35, 0.2, 0))
+	_gold_flash()
 	# a run of chip clicks going up in pitch with the streak
 	for i: int in range(mini(2 + st / 2, 6)):
 		get_tree().create_timer(0.05 * i).timeout.connect(func() -> void:
 			duel._sfx(duel.CHIP_SFX[i % 3], -6.0, 1.0 + 0.07 * (i + st)))
 
 
+func _gold_flash() -> void:
+	var t := create_tween()
+	t.tween_property(_flash, "color", Color(1.0, 0.78, 0.3, 0.16), 0.06)
+	t.tween_property(_flash, "color", Color(1.0, 0.78, 0.3, 0.0), 0.45)
+	t.tween_callback(func() -> void: _flash.color = Color(1, 0.35, 0.2, 0))
+
+
+## His +N met your mirror: your hand holds it up, a flash, the card's cards go to HIM.
+func _mirror_back(card: Card, pen: Dictionary) -> void:
+	var run := _run
+	soul.log_line("Tu espejo le devuelve el %s" % card.get_label(), "good")
+	set_hand_pose(-1, "mirror", 1.4)
+	_nudge(-1, Vector2(40, -90), 0.6)
+	duel.impact(1.1, Vector3(0, -1, 0))
+	duel._sfx(duel.STEAL_RIP, -4.0, 1.5)
+	_gold_flash()
+	item_used.emit("espejo")
+	_react("ate")
+	await _wait(0.45)
+	if run != _run: return
+	var n: int = (pen["drawn"] as Array).size()
+	if n > 0:
+		_he_ate += n
+		await _rival_draws(n)
+	if run != _run: return
+	await _pot_to(true, int(pen.get("pot", 0)))
+
+
+## The ulti: your silver bullet (the turn is still yours afterwards). A finger gun, the shot,
+## he takes the cards off the deck and his souls go.
+func play_bullet(encounter: RefCounted) -> void:
+	_run += 1
+	var run := _run
+	_set_busy(true)
+	_pending = encounter
+	item_used.emit("bala")
+	soul.log_line("Bala de plata: roba %d" % encounter.bullet_drawn.size(), "good")
+	set_hand_pose(1, "gun", 1.5)
+	_reach(1, duel.head_screen_pos().lerp(_hand_center(), 0.55), 0.25)
+	await _wait(0.4)
+	if run != _run: return
+	duel._sfx(duel.GUNSHOT, -3.0, 1.15)
+	duel.impact(1.5, Vector3(0, 0, -1))
+	duel.shake(1.2)
+	_gold_flash()
+	_nudge(1, Vector2(10, 40), 0.35)          # the kick
+	_react("ate")
+	await _wait(0.3)
+	if run != _run: return
+	_release_smooth(1, 0.5)
+	var n: int = encounter.bullet_drawn.size()
+	if n > 0:
+		_he_ate += n
+		await _rival_draws(n)
+		if run != _run: return
+	await _soul_back(Encounter.BULLET_HIT, encounter.bullet_back)
+	if run != _run: return
+	if encounter.result == "Victory":
+		duel.rival_defeat()
+	_finish(run)
+
+
+## Your mirror goes up (armed, waiting for his next +N): a glint, a word.
+func show_mirror_armed() -> void:
+	set_hand_pose(-1, "mirror", 1.0)
+	duel._sfx(duel.CHIP_SFX[2], -6.0, 1.8)
+	item_used.emit("espejo_armed")
+
+
 ## The fuse: burns down while it is your turn and you are free to act (frozen while a dialogue,
 ## a Wild's color or the ¡UNO! has you). Out: you draw and pass on your own.
 func _fuse_live() -> bool:
-	return _enc != null and _enc.phase == Encounter.PHASE_PLAYER and not _animating and not _dealing \
+	return _enc != null and _enc.phase == Encounter.PHASE_PLAYER and not _animating and not _dealing and not inventory_open() \
 		and _arms.visible and _uno_state == "" \
 		and not (cinematic.is_valid() and bool(cinematic.call())) \
 		and can_draw.is_valid() and bool(can_draw.call())
@@ -1708,7 +1818,164 @@ func _update_deck_hover() -> void:
 		Input.set_default_cursor_shape(Input.CURSOR_POINTING_HAND if over else Input.CURSOR_ARROW)
 
 
+## The objects' tags for the sign (what each needs, what key uses it).
+const ITEM_NAMES := {"herradura": "Herradura", "espejo": "Espejo", "bala": "Bala de plata"}
+## What it just did, said under it as it is used.
+const ITEM_LINES := {"herradura": "Su carta rebota: no robas", "espejo": "Su carta vuelve a él", "espejo_armed": "Su próximo +2 o +4 le vuelve", "bala": "Roba 3 y pierde 3 almas"}
+
+
+func _item_tags() -> Array:
+	var out: Array = []
+	if _enc == null:
+		return out
+	for i: int in range(_enc.items.size()):
+		var id: String = _enc.items[i]
+		var spent: bool = _enc.items_spent.get(id, false)
+		var ready: bool = _enc.item_ready(id)
+		var info: Array = ITEM_INFO.get(id, ["", "", ""])
+		var tag := {"id": id, "name": ITEM_NAMES.get(id, id), "kind": info[0], "text": info[1], "how": info[2],
+			"ready": ready, "spent": spent, "key": {"Activa": "Q", "Ulti": "E"}.get(info[0], ""), "armed": false, "charge": -1.0}
+		match id:
+			"herradura":
+				tag["ready"] = false
+			"espejo":
+				tag["armed"] = _enc.mirror_armed
+				if _enc.mirror_armed:
+					tag["how"] = "Está arriba: espera su próximo +2 o +4."
+			"bala":
+				tag["charge"] = float(mini(_enc.streak, Encounter.BULLET_COST)) / Encounter.BULLET_COST
+				if not ready and not spent:
+					tag["how"] = "%s (racha %d/%d)" % [info[2], mini(_enc.streak, Encounter.BULLET_COST), Encounter.BULLET_COST]
+		out.append(tag)
+	return out
+
+
+## What each object is, for the inventory window: [kind, what it does, how to use it].
+const ITEM_INFO := {
+	"herradura": ["Pasiva", "El primer +2 o +4 que te tire rebota: no robas ni pierdes fichas.", "Funciona sola, una vez por duelo."],
+	"espejo": ["Activa", "Su próximo +2 o +4 vuelve hacia él: se lo come y pierde esas almas.", "En tu turno: Q o clic. No gasta el turno. Una vez por duelo."],
+	"bala": ["Ulti", "Le metes una bala: roba 3 y pierde 3 almas al instante.", "Se carga con racha 4. E o clic: gasta la racha y tu turno sigue."],
+}
+const INV_FONT := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")
+var _inv: PanelContainer = null
+
+
+func inventory_open() -> bool:
+	return _inv != null and _inv.visible
+
+
+## The inventory: a small tin-and-paper window over the table (I or Tab). The fuse waits while
+## it is open. Every slot: the object, what it is, what it does, how to use it; empty slots too.
+func toggle_inventory() -> void:
+	if _enc == null or _enc.items.is_empty():
+		return
+	if _inv == null:
+		_inv = PanelContainer.new()
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.13, 0.085, 0.06, 0.96)
+		sb.border_color = Color(0.45, 0.3, 0.18)
+		sb.set_border_width_all(4)
+		sb.shadow_color = Color(0, 0, 0, 0.6)
+		sb.shadow_size = 10
+		sb.shadow_offset = Vector2(6, 8)
+		sb.set_content_margin_all(22)
+		_inv.add_theme_stylebox_override("panel", sb)
+		_inv.mouse_filter = Control.MOUSE_FILTER_STOP
+		_inv.visible = false
+		add_child(_inv)
+	if _inv.visible:
+		var t_out := create_tween()
+		t_out.tween_property(_inv, "modulate:a", 0.0, 0.15)
+		t_out.tween_callback(func() -> void: _inv.visible = false)
+		duel._sfx(duel.CARD_WHOOSH, -14.0, 1.1)
+		return
+	for c in _inv.get_children():
+		_inv.remove_child(c)
+		c.queue_free()
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	_inv.add_child(col)
+	var title := Label.new()
+	title.text = "Inventario (%d/%d)" % [_enc.items.size(), Encounter.INVENTORY_SLOTS]
+	title.add_theme_font_override("font", INV_FONT)
+	title.add_theme_font_size_override("font_size", 30)
+	title.add_theme_color_override("font_color", Color(0.95, 0.85, 0.62))
+	col.add_child(title)
+	for i: int in range(Encounter.INVENTORY_SLOTS):
+		var row := RichTextLabel.new()
+		row.bbcode_enabled = true
+		row.fit_content = true
+		row.scroll_active = false
+		row.custom_minimum_size.x = 540
+		row.add_theme_font_override("normal_font", INV_FONT)
+		row.add_theme_font_override("bold_font", INV_FONT)
+		row.add_theme_font_size_override("normal_font_size", 19)
+		row.add_theme_font_size_override("bold_font_size", 24)
+		row.add_theme_color_override("default_color", Color(0.86, 0.78, 0.62))
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if i < _enc.items.size():
+			var id: String = _enc.items[i]
+			var info: Array = ITEM_INFO.get(id, ["", "", ""])
+			var spent: bool = _enc.items_spent.get(id, false)
+			var kind_col: String = {"Pasiva": "#9fc07a", "Activa": "#e0b050", "Ulti": "#e06a3a"}.get(info[0], "#cccccc")
+			var key_txt := "" if id == "herradura" else "  [color=#806a58][%s][/color]" % ("Q" if info[0] == "Activa" else "E")
+			row.text = "[b][color=#f2e2b8]%s[/color][/b]  [color=%s]%s[/color]%s%s\n%s\n[color=#a89878]%s[/color]" % [
+				ITEM_NAMES.get(id, id), kind_col, info[0], key_txt, "  [color=#806a58](gastado)[/color]" if spent else "", info[1], info[2]]
+		else:
+			row.text = "[color=#6a5848]Vacío[/color]"
+		col.add_child(row)
+	var hint := Label.new()
+	hint.text = "I o Tab para cerrar"
+	hint.add_theme_font_override("font", INV_FONT)
+	hint.add_theme_font_size_override("font_size", 16)
+	hint.add_theme_color_override("font_color", Color(0.6, 0.5, 0.4))
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	col.add_child(hint)
+	_inv.visible = true
+	_inv.modulate.a = 0.0
+	move_child(_inv, -1)
+	await get_tree().process_frame
+	if _inv == null or not _inv.visible:
+		return
+	_inv.reset_size()
+	_inv.position = (size - _inv.size) * 0.5 + Vector2(0, -40)
+	_inv.pivot_offset = _inv.size * 0.5
+	_inv.scale = Vector2(0.92, 0.92)
+	var t := create_tween().set_parallel()
+	t.tween_property(_inv, "modulate:a", 1.0, 0.15)
+	t.tween_property(_inv, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	duel._sfx(duel.CARD_WHOOSH, -10.0, 1.3)
+
+
+func _try_item(i: int) -> bool:
+	if _enc == null or i < 0 or i >= _enc.items.size() or not item_action.is_valid():
+		return false
+	if _animating or _dealing or _uno_state != "" or _enc.phase != Encounter.PHASE_PLAYER:
+		return false
+	item_action.call(_enc.items[i])
+	return true
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_I or event.keycode == KEY_TAB or (event.keycode == KEY_ESCAPE and inventory_open())) and _enc != null and not _enc.items.is_empty():
+		toggle_inventory()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_Q or event.keycode == KEY_E) and _enc != null:
+		var want := "Activa" if event.keycode == KEY_Q else "Ulti"
+		for k: int in range(_enc.items.size()):
+			if str((ITEM_INFO.get(_enc.items[k], [""]) as Array)[0]) == want:
+				_try_item(k)
+				get_viewport().set_input_as_handled()
+				return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and _enc != null:
+		var i: int = item_bar.slot_at(item_bar.get_local_mouse_position())
+		if i >= 0:
+			# an active one that is ready gets used; anything else opens the window
+			if i >= _enc.items.size() or _enc.items[i] == "herradura" or not _enc.item_ready(_enc.items[i]) or not _try_item(i):
+				toggle_inventory()
+			get_viewport().set_input_as_handled()
+			return
 	if _uno_state != "" and _uno_press_ms < 0:
 		var key: bool = event is InputEventKey and event.pressed and not event.echo and (event.keycode == KEY_SPACE or event.keycode == KEY_ENTER)
 		var click: bool = event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT

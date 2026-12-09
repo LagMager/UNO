@@ -162,6 +162,7 @@ func _ready() -> void:
 		return run_session.map_run_state.gold if run_session != null and run_session.map_run_state != null else -1
 	# drawing is a click on the deck on the table (the button is gone)
 	table_stage.draw_action = hand_dock.request_draw
+	table_stage.item_action = use_item
 	table_stage.cinematic = func() -> bool: return (dialogue != null and dialogue.is_cinematic()) or (onboarding != null and onboarding.is_open())
 	table_stage.can_draw = func() -> bool:
 		return not hand_dock.draw_button.disabled and hand_dock.pending_wild_index < 0 				and (dialogue == null or not dialogue.is_playing()) and table_stage.is_visible_in_tree()
@@ -279,9 +280,43 @@ func show_selection() -> void:
 
 
 func start_single(enemy_id: String) -> void:
+	_debug_items = []
 	if not run_session.start_single(enemy_id):
 		return
 	_open_combat()
+
+
+## Debug: the Devil with the three objects in your inventory (the rematch keeps them).
+const DEBUG_ITEMS := ["herradura", "espejo", "bala"]
+var _debug_items: Array = []
+
+
+func start_items_duel() -> void:
+	if not run_session.start_single("diablo"):
+		return
+	_debug_items = DEBUG_ITEMS.duplicate()
+	encounter.give_items(_debug_items)
+	_open_combat()
+
+
+## One of your objects, on your turn: the mirror goes up, the bullet is fired (neither ends it).
+func use_item(id: String) -> void:
+	if table_stage.is_busy() or encounter.phase != "player":
+		return
+	match id:
+		"espejo":
+			if encounter.arm_mirror():
+				table_stage.show_mirror_armed()
+				render()
+		"bala":
+			var previous_health: int = encounter.enemy_health
+			table_stage.begin_round()
+			if encounter.fire_bullet():
+				render()
+				table_stage.play_bullet(encounter)
+				enemy_stage.show_hit(maxi(previous_health - encounter.enemy_health, 0))
+			else:
+				table_stage.end_round_unplayed()
 
 
 ## A new run opens at the cantina table: the Devil's pitch (the shot is built up as it
@@ -689,6 +724,8 @@ func restart_encounter() -> void:
 		return
 	if not run_session.restart():
 		return
+	if run_session.mode == RunSessionScript.MODE_SINGLE and not _debug_items.is_empty():
+		encounter.give_items(_debug_items)
 	_open_combat()
 
 
@@ -937,6 +974,7 @@ func _sync_map_defeat_if_needed() -> void:
 func _connect_signals() -> void:
 	selection_view.single_encounter_requested.connect(start_single)
 	selection_view.run_requested.connect(start_run)
+	selection_view.items_duel_requested.connect(start_items_duel)
 	selection_view.map_run_requested.connect(func() -> void:
 		map_view.debug_tools = true     # from Debug: the circles can be walked freely
 		start_map_run())
