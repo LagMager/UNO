@@ -70,6 +70,8 @@ var draw_action: Callable = Callable()
 var can_draw: Callable = Callable()
 ## Set by the main UI: the index of the card under the mouse in your fan (-1: none).
 var hovered_card: Callable = Callable()
+## Set by the main UI: your gold on the run (-1: none, the prologue).
+var gold_source: Callable = Callable()
 ## What he is about to do (under him) and what the card under your mouse would do (over your
 ## hand): every choice shows its price before you make it. And your streak, over your chips.
 var _intent_panel: PanelContainer
@@ -93,7 +95,6 @@ const TURN_TIME := 12.0
 var _turn_left := TURN_TIME
 var _tick_at := 0
 var _timed_out := false   # the draw that comes is the fuse's: he comments the clock, not the draw
-var _fuse: Control
 const Encounter := preload("res://scripts/game/encounter.gd")
 ## Your soul (the chips, up top) and the ledger of what happened (soul_hud.gd).
 var soul: Control
@@ -189,17 +190,15 @@ func _ready() -> void:
 	_chip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_chip_label)
 	# his omen: a scorched tag hanging under the life sign (dark, ember edge, his colors)
-	var omen := _note_panel(Color(0.085, 0.035, 0.03, 0.94), Color(0.72, 0.2, 0.08), "SU PRÓXIMA JUGADA", Color(0.95, 0.45, 0.2))
+	var omen := _note_panel(Color(0.06, 0.03, 0.025, 0.78), Color(0.5, 0.15, 0.07), "", Color.BLACK, 16)
 	_intent_panel = omen[0]
 	_intent_text = omen[1]
 	# the price of a card: a slip of paper over the card under your mouse (your colors: paper, ink)
-	var slip := _note_panel(Color(0.93, 0.87, 0.74, 0.97), Color(0.08, 0.06, 0.05), "", Color.BLACK)
+	var slip := _note_panel(Color(0.06, 0.03, 0.025, 0.82), Color(0.35, 0.22, 0.14), "", Color.BLACK, 15)
 	_preview_panel = slip[0]
 	_preview_text = slip[1]
 	_streak_label = _note_label(26, Color("#ffc46a"))
 	_streak_label.add_theme_font_override("font", preload("res://assets/fonts/IMFellEnglish-Regular.ttf"))
-	_fuse = _layer()
-	_fuse.draw.connect(_draw_fuse)
 	_charge_label = Label.new()
 	_charge_label.add_theme_font_override("font", FELL)
 	_charge_label.add_theme_font_size_override("font_size", 17)
@@ -271,6 +270,7 @@ func _process(delta: float) -> void:
 		soul.set_bars(duel._chip_count, 20, him, him_max, "El Diablo" if devil else str(_enc.enemy_profile().get("name", "Él")))
 		soul.set_pot(duel.pot_count())
 		soul.set_info(duel._hand_count, _draw_count)
+		soul.set_gold(int(gold_source.call()) if gold_source.is_valid() else -1)
 	_time += delta
 	_fear = maxf(_fear - delta * 0.6, 0.0) if not _aimed_at else minf(_fear + delta * 3.0, 1.0)
 	if not _animating:
@@ -607,6 +607,9 @@ func _deal_rival(count: int) -> void:
 		return
 	_deal_id += 1
 	var id := _deal_id
+	_you_ate = 0
+	_he_ate = 0
+	_last_blow = ""
 	_dealing = true
 	_deal_waiting = false
 	duel.set_hand_count(0)
@@ -787,6 +790,7 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			_caption_show("¡Roba %d!" % n)
 			duel.impact(1.2, Vector3(0, -1, 0))
 			enemy_penalty_drawn = (penalties[player_card.get_instance_id()]["drawn"] as Array).size()
+			_he_ate += enemy_penalty_drawn
 			var bonus: int = int(penalties[player_card.get_instance_id()].get("bonus", 0))
 			if enemy_penalty_drawn > 0:
 				await _rival_draws(enemy_penalty_drawn)
@@ -823,7 +827,14 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 	elif player_drew:
 		soul.log_line("Robas una carta y pasas el turno")
 		_react("timeout" if _timed_out else "drew")
+		var timed: bool = _timed_out
 		_timed_out = false
+		if timed:
+			# the fuse burned out: said first, then you see the card come
+			_caption_show("¡Se te acabó el tiempo!")
+			soul.log_line("Se te acabó el tiempo: robas y pasas", "bad")
+			await _wait(0.8)
+			if run != _run: return
 		# (not "the hand grew": a steal in the same round keeps it the same size)
 		var drawn: Card = encounter.last_drawn
 		if drawn != null and encounter.player_hand.has(drawn):
@@ -835,8 +846,11 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			if run != _run: return
 			_nudge(1, Vector2(4, 12), 0.35)          # the fan gives a little as it lands
 			_nudge(-1, Vector2(-2, 6), 0.35)
-		# robbing ends your turn: said plainly before he moves
-		_caption_show("Pasas el turno")
+		# robbing ends your turn: said plainly before he moves (and why, when it was the fuse)
+		if timed:
+			_caption_show("Robas una y pasas")
+		else:
+			_caption_show("Pasas el turno")
 		await _wait(0.5)
 	if run != _run: return
 
@@ -923,6 +937,8 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			# he emptied his hand: his Golpe total, a shot (that is why it costs you)
 			_caption_show("¡Golpe total!")
 			soul.log_line("Vacía la mano: Golpe total", "bad")
+			_last_blow = "Vacié la mano antes que tú, y eso cuesta."
+
 			player_damage -= ALL_OUT_HIT
 			_hud_away(true)            # (the shot: nothing on screen but him and the gun)
 			await duel.rival_shoot()
@@ -985,6 +1001,7 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 	await _uno_duel(run, encounter)
 	if run != _run: return
 	if not lost_before and encounter.result == "Defeat":
+		_last_blow = "Fuiste lento con el ¡UNO!"
 		await _finisher(run)        # (the two he made you eat on the ¡UNO! were your last chips)
 		return
 	_finish(run)
@@ -1004,6 +1021,8 @@ func _penalty_on_you(card: Card, pen: Dictionary, encounter: RefCounted) -> void
 	await _wait(0.22)
 	if run != _run: return
 	soul.log_line("Te hace robar %d" % n, "bad")
+	_you_ate += n
+	_last_blow = "Ese %s se llevó lo que te quedaba." % card.get_label()
 	_react("fed")
 	set_hand_pose(1, "grip")
 	for drawn: Card in pen["drawn"]:
@@ -1028,10 +1047,18 @@ func _penalty_on_you(card: Card, pen: Dictionary, encounter: RefCounted) -> void
 
 ## No chips left: the finisher (hands up, the shot, you fall on the table).
 func _finisher(run: int) -> void:
+	# (9/12: the shot went by too fast: the end plays at life's pace, a little slower even)
+	duel.base_time_scale = 0.9
+	Engine.time_scale = 0.9
 	_caption_show("¡Se acabaron tus fichas!")
 	_hud_away(true)
 	await _wait(0.5)
 	if run != _run: return
+	# before the gun: he tells you how it went (what you ate, what finished you)
+	if duel.rival_kind == "diablo":
+		devil_bark.emit(_end_speech())
+		await _wait(3.2)
+		if run != _run: return
 	_aimed_at = true
 	# you let the cards go and put your hands up (as if that would stop it)
 	duel.drop_player_cards()
@@ -1052,6 +1079,20 @@ func _finisher(run: int) -> void:
 	await duel.player_fall()          # ...face down on the table, looking up at him
 	await duel.rival_settle()
 	_finish(run)
+
+
+## What he says before the shot: plain, one or two clauses, what happened.
+var _you_ate := 0          # cards he made you eat this duel
+var _he_ate := 0           # cards you made him eat
+var _last_blow := ""       # what took your last chips
+
+
+func _end_speech() -> String:
+	var rounds: int = _enc.completed_rounds if _enc != null else 0
+	var said := "Comiste %d cartas en %d rondas" % [_you_ate, rounds]
+	if _he_ate > 0:
+		said += ", a mí me hiciste comer %d" % _he_ate
+	return said + ". " + (_last_blow if _last_blow != "" else "Y se acabaron tus fichas.")
 
 
 ## Same as Encounter.STARTING_HAND_SIZE: the hand he gets after playing his last card.
@@ -1420,21 +1461,21 @@ func _rival_soul_hit(amount: int) -> void:
 
 ## A note panel: a flat card with a hard edge and an offset shadow (no rounded "app" look), an
 ## optional small heading, and the lines (RichTextLabel: each line colored by its tone).
-func _note_panel(bg: Color, edge: Color, heading: String, heading_col: Color) -> Array:
+func _note_panel(bg: Color, edge: Color, heading: String, heading_col: Color, font_size := 21) -> Array:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.border_color = edge
-	sb.set_border_width_all(3)
+	sb.set_border_width_all(2)
 	sb.set_corner_radius_all(0)
 	sb.shadow_color = Color(0, 0, 0, 0.55)
 	sb.shadow_size = 0
-	sb.shadow_offset = Vector2(5, 6)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 9
+	sb.shadow_offset = Vector2(3, 3)
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 3
+	sb.content_margin_bottom = 4
 	p.add_theme_stylebox_override("panel", sb)
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1460,7 +1501,7 @@ func _note_panel(bg: Color, edge: Color, heading: String, heading_col: Color) ->
 	t.scroll_active = false
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	t.add_theme_font_override("normal_font", preload("res://assets/fonts/IMFellEnglish-Regular.ttf"))
-	t.add_theme_font_size_override("normal_font_size", 21)
+	t.add_theme_font_size_override("normal_font_size", font_size)
 	t.add_theme_constant_override("line_separation", 2)
 	box.add_child(t)
 	p.modulate.a = 0.0
@@ -1486,9 +1527,8 @@ func _tone_bbcode(lines: Array[String], dark_paper: bool) -> String:
 			_:
 				col = "#f1e3c2" if dark_paper else "#2a1d16"
 				mark = "-"
-		rows.append("[color=%s][b]%s[/b]  %s[/color]" % [col, mark, text.replace("[", "[lb]")])
-	return "
-".join(rows)
+		rows.append("[color=%s]%s[/color]" % [col, text.replace("[", "[lb]")])
+	return "   ".join(rows) if not dark_paper else "\n".join(rows)
 
 
 ## He comments what just happened, at once, in his bubble (once a round: never a monologue).
@@ -1532,56 +1572,32 @@ func _combo_fx(encounter: RefCounted) -> void:
 ## a Wild's color or the ¡UNO! has you). Out: you draw and pass on your own.
 func _fuse_live() -> bool:
 	return _enc != null and _enc.phase == Encounter.PHASE_PLAYER and not _animating and not _dealing \
-		and _arms.visible and _uno_state == "" and _enc.completed_rounds >= 1 \
+		and _arms.visible and _uno_state == "" \
 		and not (cinematic.is_valid() and bool(cinematic.call())) \
 		and can_draw.is_valid() and bool(can_draw.call())
 
 
 func _update_fuse(delta: float) -> void:
-	_fuse.queue_redraw()
 	if not _fuse_live():
+		duel.fuse_left = -1.0
 		return
+	duel.fuse_left = clampf(_turn_left / TURN_TIME, 0.0, 1.0)
 	_turn_left -= delta
 	var sec := ceili(_turn_left)
 	if sec <= 4 and sec != _tick_at and _turn_left > 0.0:
 		_tick_at = sec
-		duel._sfx(duel.HAMMER, -10.0 + (4 - sec) * 2.0, 1.0 + (4 - sec) * 0.08)
+		# each second harder than the last: louder, higher, the table jumps more
+		duel._sfx(duel.HAMMER, -10.0 + (4 - sec) * 3.0, 1.0 + (4 - sec) * 0.1)
+		duel.shake(0.1 + (4 - sec) * 0.1)
+		var pulse := create_tween()
+		pulse.tween_property(_flash, "color", Color(0.7, 0.05, 0.02, 0.05 + 0.04 * (4 - sec)), 0.05)
+		pulse.tween_property(_flash, "color", Color(0.7, 0.05, 0.02, 0.0), 0.4)
 	if _turn_left <= 0.0:
 		_turn_left = TURN_TIME
 		_tick_at = 0
-		_caption_show("¡Se acabó tu tiempo!")
 		_timed_out = true
 		if draw_action.is_valid():
 			draw_action.call()
-
-
-func _draw_fuse() -> void:
-	if not _fuse_live():
-		return
-	var k := clampf(_turn_left / TURN_TIME, 0.0, 1.0)
-	var y := size.y - 14.0
-	var x0 := size.x * 0.22
-	var x1 := lerpf(x0, size.x * 0.78, k)
-	var hot := _turn_left <= 4.0
-	var jit := Vector2(sin(_time * 60.0), cos(_time * 47.0)) * (2.0 if hot else 0.0)
-	# the cord (dark, a twist every few pixels), then the spark at its burning end
-	_fuse.draw_line(Vector2(x0, y) + jit, Vector2(x1, y) + jit, INK, 9.0)
-	_fuse.draw_line(Vector2(x0, y) + jit, Vector2(x1, y) + jit, Color(0.45, 0.3, 0.18), 5.0)
-	var tw := x0
-	while tw < x1 - 6.0:
-		_fuse.draw_line(Vector2(tw, y - 2) + jit, Vector2(tw + 4, y + 2) + jit, Color(0.3, 0.19, 0.11), 2.0)
-		tw += 9.0
-	var tip := Vector2(x1, y) + jit
-	var pulse := 0.5 + 0.5 * sin(_time * (22.0 if hot else 11.0))
-	_fuse.draw_circle(tip, 9.0 + 4.0 * pulse, Color(1.0, 0.45, 0.1, 0.35))
-	_fuse.draw_circle(tip, 5.0 + 2.0 * pulse, Color(1.0, 0.8, 0.35))
-	for i: int in range(4):
-		var a := _time * 9.0 + i * 1.7
-		_fuse.draw_line(tip, tip + Vector2(cos(a), sin(a) - 0.6) * (8.0 + 6.0 * fmod(_time * 5.0 + i * 0.37, 1.0)), Color(1, 0.7, 0.3, 0.8), 2.0)
-	if hot:
-		var f := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")
-		_fuse.draw_string_outline(f, tip + Vector2(-8, -18), str(ceili(_turn_left)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 8, INK)
-		_fuse.draw_string(f, tip + Vector2(-8, -18), str(ceili(_turn_left)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("#ff6a3a"))
 
 
 func _note_label(font_size: int, col: Color) -> Label:
@@ -1611,44 +1627,11 @@ func _update_notes(delta: float) -> void:
 			preview = _enc.preview_play(_enc.player_hand[i])
 		elif _deck_hover:
 			preview = _enc.preview_draw()
-	# his omen: hangs under the life sign, swings, and jolts when what he is up to changes
-	var ikey := "
-".join(intent)
-	if ikey != _intent_key:
-		_intent_key = ikey
-		if ikey != "":
-			_intent_text.text = _tone_bbcode(intent, true)
-			_intent_pop = 1.0
-			_intent_panel.reset_size()
-	_intent_pop = move_toward(_intent_pop, 0.0, delta * 2.5)
-	_intent_panel.modulate.a = move_toward(_intent_panel.modulate.a, 1.0 if ikey != "" else 0.0, delta * 6.0)
-	_intent_panel.pivot_offset = Vector2(_intent_panel.size.x * 0.5, 0.0)
-	_intent_panel.rotation = sin(_time * 1.3) * 0.012 + sin(_intent_pop * 14.0) * 0.07 * _intent_pop
-	_intent_panel.scale = Vector2.ONE * (1.0 + 0.12 * _intent_pop)
-	_intent_panel.position = Vector2(size.x * 0.035, size.y * 0.285)
-	# the slip: over the card under your mouse, popping up as you move from card to card
-	var key := "
-".join(preview)
-	if key != _preview_key:
-		_preview_key = key
-		if key != "":
-			_preview_text.text = _tone_bbcode(preview, false)
-			_preview_panel.reset_size()
-			_preview_panel.scale = Vector2.ONE * 0.85
-	_preview_panel.modulate.a = move_toward(_preview_panel.modulate.a, 1.0 if key != "" else 0.0, delta * 12.0)
-	_preview_panel.scale = _preview_panel.scale.lerp(Vector2.ONE, 1.0 - exp(-delta * 18.0))
-	var anchor := Vector2(size.x * 0.5, size.y * 0.72)
-	var hi: int = int(hovered_card.call()) if hovered_card.is_valid() else -1
-	if hi >= 0 and hand_row != null and hi < hand_row.get_child_count():
-		var r := (hand_row.get_child(hi) as Control).get_global_rect()
-		anchor = Vector2(r.get_center().x, r.position.y - 40.0)
-	elif _deck_hover:
-		anchor = duel.deck_screen_pos() - Vector2(0, 70)
-	var ps := _preview_panel.size
-	_preview_panel.pivot_offset = Vector2(ps.x * 0.5, ps.y)
-	var want := Vector2(clampf(anchor.x - ps.x * 0.5, 12.0, size.x - ps.x - 12.0), maxf(anchor.y - ps.y, 12.0))
-	_preview_panel.position = want if _preview_panel.modulate.a < 0.05 else _preview_panel.position.lerp(want, 1.0 - exp(-delta * 20.0))
-	_preview_panel.rotation = -0.02
+	# (9/12: the notes live in the scene now, in 3D: softer, and they never cover your cards)
+	duel.set_notes3d("intent", intent)
+	duel.set_notes3d("preview", preview)
+	_intent_panel.visible = false
+	_preview_panel.visible = false
 	# the streak: it pops each time it grows, and drops away when you draw
 	var st: int = _enc.streak if _enc != null else 0
 	if st != _streak_shown and not _animating:

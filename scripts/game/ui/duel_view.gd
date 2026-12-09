@@ -618,6 +618,8 @@ func _process(delta: float) -> void:
 	_update_brimstone(delta)
 	_update_deck_hover()
 	_update_uno_sign(delta)
+	_update_fuse(delta)
+	_update_notes3d(delta)
 	if _tics != null:
 		_tics.set("still", _current == "greet")    # his hand on the hat: the head goes with it exactly
 		_tics.set("holding", _held_visible)
@@ -6182,3 +6184,261 @@ func wild_tokens_hide() -> void:
 	_token_title = null
 
 
+
+
+# ------------------------------------------------------------------ your turn's fuse
+## Your turn's clock: a fuse in the bottom left corner, a real rope in the scene (it gets the
+## table's pixels and the spark's light). It comes up when your turn starts, burns from the right
+## with the drawn fire, and drops away when the turn is over. The last seconds are counted over
+## the spark, each number harder than the one before.
+## 0..1: how much of your turn is left (<0: not your turn, the fuse is away)
+var fuse_left := -1.0
+var _fuse: Node3D
+var _fuse_segs: Array[MeshInstance3D] = []
+var _fuse_spark: Node3D
+var _fuse_mats: Array[ShaderMaterial] = []
+var _fuse_light: OmniLight3D
+var _fuse_bits: CPUParticles3D
+var _fuse_num: Label3D
+var _fuse_show := 0.0
+var _fuse_sec := 0
+var _fuse_pop := 0.0
+var _fuse_rope_mats: Array = []
+const ROPE_COLS := [Color(0.62, 0.45, 0.28), Color(0.53, 0.38, 0.24)]
+const FUSE_SEGS := 30
+const FUSE_DEPTH := 0.42
+
+
+func _build_fuse() -> void:
+	_fuse = Node3D.new()
+	_world.add_child(_fuse)
+	var rope := StandardMaterial3D.new()
+	rope.albedo_color = Color(0.62, 0.45, 0.28)
+	rope.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var rope_dark := StandardMaterial3D.new()
+	rope_dark.albedo_color = Color(0.53, 0.38, 0.24)
+	rope_dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_fuse_rope_mats = [rope, rope_dark]
+	for i: int in range(FUSE_SEGS):
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.0024
+		cm.bottom_radius = 0.0024
+		cm.height = 1.0
+		cm.radial_segments = 6
+		cm.rings = 1
+		mi.mesh = cm
+		mi.material_override = rope if i % 2 == 0 else rope_dark   # (the twist of the cord)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fuse.add_child(mi)
+		_fuse_segs.append(mi)
+	_fuse_spark = Node3D.new()
+	_fuse.add_child(_fuse_spark)
+	for layer: Array in [[Vector2(0.016, 0.026), 0.0, 0.2, 0.1], [Vector2(0.01, 0.018), 0.05, 0.63, -0.1]]:
+		var fl := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = layer[0]
+		quad.center_offset = Vector3(0, (layer[0] as Vector2).y * 0.35, 0)
+		fl.mesh = quad
+		var m := ShaderMaterial.new()
+		m.shader = FLAME_SHADER
+		m.set_shader_parameter("push", layer[1])
+		m.set_shader_parameter("phase", layer[2])
+		m.set_shader_parameter("lean", layer[3])
+		m.set_shader_parameter("speed", 2.2)
+		m.set_shader_parameter("intensity", 1.0)
+		fl.material_override = m
+		fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fuse_spark.add_child(fl)
+		_fuse_mats.append(m)
+	# sparks spitting off the burning end
+	_fuse_bits = CPUParticles3D.new()
+	_fuse_bits.amount = 8
+	_fuse_bits.lifetime = 0.35
+	_fuse_bits.direction = Vector3(0, 1, 0)
+	_fuse_bits.spread = 70.0
+	_fuse_bits.initial_velocity_min = 0.08
+	_fuse_bits.initial_velocity_max = 0.2
+	_fuse_bits.gravity = Vector3(0, -0.35, 0)
+	_fuse_bits.scale_amount_min = 0.6
+	_fuse_bits.scale_amount_max = 1.0
+	var bq := QuadMesh.new()
+	bq.size = Vector2(0.0014, 0.0014)
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	bm.albedo_color = Color(1.0, 0.5, 0.18)
+	bq.material = bm
+	_fuse_bits.mesh = bq
+	_fuse_spark.add_child(_fuse_bits)
+	_fuse_light = OmniLight3D.new()
+	_fuse_light.light_color = Color(1.0, 0.55, 0.22)
+	_fuse_light.omni_range = 0.25
+	_fuse_light.shadow_enabled = false
+	_fuse_spark.add_child(_fuse_light)
+	_fuse_num = Label3D.new()
+	_fuse_num.font = SIGN_FONT
+	_fuse_num.font_size = 64
+	_fuse_num.outline_size = 16
+	_fuse_num.outline_modulate = Color(0.05, 0.03, 0.025)
+	_fuse_num.pixel_size = 0.00045
+	_fuse_num.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_fuse_num.no_depth_test = true
+	_fuse_num.shaded = false
+	_fuse_num.render_priority = 6
+	_fuse_num.outline_render_priority = 5
+	_fuse.add_child(_fuse_num)
+	# (drawn with your cards, over your hands: down here the scene is behind them)
+	_fuse_layers(_fuse)
+
+
+func _fuse_layers(n: Node) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = HAND_CARDS_LAYER
+	for c: Node in n.get_children():
+		_fuse_layers(c)
+
+
+## A point of the fuse's line on screen (0..1 along it), out in the scene in front of the camera.
+func _fuse_point(t: float, drop: float) -> Vector3:
+	var vs := camera.get_viewport().get_visible_rect().size
+	var x := lerpf(0.3, 0.7, t)
+	var y := 0.975 + drop * 0.12 + sin(t * 17.0) * 0.004 + sin(t * 5.0) * 0.006
+	return camera.project_position(Vector2(vs.x * x, vs.y * y), FUSE_DEPTH)
+
+
+func _update_fuse(delta: float) -> void:
+	if _fuse == null:
+		if fuse_left < 0.0:
+			return
+		_build_fuse()
+	var on := fuse_left >= 0.0
+	# it comes up into the corner (and drops away when your turn is over)
+	_fuse_show = move_toward(_fuse_show, 1.0 if on else 0.0, delta * (4.0 if on else 3.0))
+	_fuse.visible = _fuse_show > 0.01
+	if not _fuse.visible:
+		return
+	var e := _fuse_show * _fuse_show * (3.0 - 2.0 * _fuse_show)
+	var drop := 1.0 - e
+	var k := clampf(fuse_left, 0.0, 1.0) if on else 1.0
+	for i: int in range(FUSE_SEGS):
+		var t0 := float(i) / FUSE_SEGS
+		var t1 := float(i + 1) / FUSE_SEGS
+		var seg := _fuse_segs[i]
+		seg.visible = t0 < k
+		if not seg.visible:
+			continue
+		var a := _fuse_point(t0, drop)
+		var b := _fuse_point(minf(t1, k), drop)
+		var along := b - a
+		var length := along.length()
+		if length < 0.0001:
+			seg.visible = false
+			continue
+		var up := along / length
+		var side := up.cross(camera.global_transform.basis.z).normalized()
+		var fwd := side.cross(up)
+		seg.global_transform = Transform3D(Basis(side, up * length, fwd), (a + b) * 0.5)
+	# the burning end
+	var tip := _fuse_point(k, drop)
+	var seconds := fuse_left * 12.0
+	var hot := on and seconds <= 4.0
+	_fuse_spark.global_position = tip
+	_fuse_spark.visible = on
+	_fuse_bits.emitting = on
+	var flick := 0.8 + 0.2 * sin(_time * (37.0 if hot else 19.0)) * sin(_time * 8.1)
+	_fuse_spark.scale = Vector3.ONE * (1.0 + (0.5 if hot else 0.0)) * flick * e
+	_fuse_light.light_energy = (1.4 if hot else 0.8) * flick * e
+	# the countdown over the spark: each number bigger, redder and shakier than the last
+	var sec := ceili(seconds) if hot else 0
+	if sec != _fuse_sec:
+		_fuse_sec = sec
+		_fuse_pop = 1.0
+	_fuse_pop = move_toward(_fuse_pop, 0.0, delta * 3.5)
+	_fuse_num.visible = sec > 0
+	# the cord itself heats up as time runs out: it reddens toward the spark
+	var heat_all := clampf((4.0 - seconds) / 4.0, 0.0, 1.0) if on else 0.0
+	for i: int in range(_fuse_rope_mats.size()):
+		(_fuse_rope_mats[i] as StandardMaterial3D).albedo_color = (ROPE_COLS[i] as Color).lerp(Color(0.75, 0.2, 0.08), heat_all * (0.5 + 0.3 * sin(_time * 12.0)))
+	if sec > 0:
+		var level := float(5 - sec)        # 1 at "4" .. 4 at "1"
+		_fuse_num.text = str(sec)
+		var shake := Vector3(sin(_time * 70.0), cos(_time * 53.0), 0.0) * 0.0012 * level
+		_fuse_num.global_position = tip + camera.global_transform.basis.y * (0.022 + 0.004 * level) + shake
+		# (9/12: not bigger each second: hotter. The color goes from ember to blood, the
+		# outline glows, a beat of a pulse on each tick; the spark and the cord do the rest)
+		_fuse_num.scale = Vector3.ONE * (1.0 + 0.12 * _fuse_pop)
+		var heat := (level - 1.0) / 3.0
+		_fuse_num.modulate = Color(1.0, 0.7, 0.3).lerp(Color(1.0, 0.16, 0.06), heat)
+		_fuse_num.outline_modulate = Color(0.05, 0.03, 0.025).lerp(Color(0.45, 0.05, 0.0), heat * (0.6 + 0.4 * _fuse_pop))
+
+
+# ------------------------------------------------------------------ the table's notes (3D)
+## What he is up to (floating over his tower) and what the card under your mouse would do
+## (floating over the pile, where it would land): words in the scene itself, small and soft,
+## pixelated with it. Lines start with their tone: "g:" good for you, "b:" bad, "n:" neither.
+const NOTE_INTENT_AT := Vector3(-0.46, TABLE_TOP + 0.3, 0.34)
+const NOTE_PREVIEW_AT := Vector3(0.0, TABLE_TOP + 0.09, 0.36)
+const NOTE_TONES := {"g:": Color(0.62, 0.9, 0.48), "b:": Color(1.0, 0.42, 0.28), "n:": Color(0.95, 0.88, 0.74)}
+var _notes3d := {}        # kind -> {"labels": Array[Label3D], "key": String, "a": float, "want": float, "pop": float}
+
+
+func set_notes3d(kind: String, lines: Array[String]) -> void:
+	if not _notes3d.has(kind):
+		_notes3d[kind] = {"labels": [], "key": "", "a": 0.0, "want": 0.0, "pop": 0.0}
+	var n: Dictionary = _notes3d[kind]
+	var key := "|".join(lines)
+	n["want"] = 1.0 if not lines.is_empty() else 0.0
+	if key == n["key"] or lines.is_empty():
+		return
+	n["key"] = key
+	n["pop"] = 1.0
+	var labels: Array = n["labels"]
+	while labels.size() < lines.size():
+		var l := Label3D.new()
+		l.font = SIGN_FONT
+		l.font_size = 44
+		l.outline_size = 12
+		l.outline_modulate = Color(0.05, 0.03, 0.025, 0.9)
+		l.pixel_size = 0.0007
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.shaded = false
+		l.double_sided = true
+		l.render_priority = 5
+		l.outline_render_priority = 4
+		_world.add_child(l)
+		labels.append(l)
+	for i: int in range(labels.size()):
+		var l: Label3D = labels[i]
+		l.visible = i < lines.size()
+		if i < lines.size():
+			var line: String = lines[i]
+			var tone := line.substr(0, 2)
+			l.text = line.substr(2) if NOTE_TONES.has(tone) else line
+			l.set_meta("col", NOTE_TONES.get(tone, NOTE_TONES["n:"]))
+			l.set_meta("row", i)
+	n["count"] = lines.size()
+
+
+func _update_notes3d(delta: float) -> void:
+	for kind: String in _notes3d:
+		var n: Dictionary = _notes3d[kind]
+		n["a"] = move_toward(float(n["a"]), float(n["want"]), delta * (5.0 if float(n["want"]) > 0.0 else 7.0))
+		n["pop"] = move_toward(float(n["pop"]), 0.0, delta * 3.0)
+		var base: Vector3 = NOTE_INTENT_AT if kind == "intent" else NOTE_PREVIEW_AT
+		var count: int = n.get("count", 0)
+		var step := 0.032
+		for l: Label3D in n["labels"]:
+			if not l.visible:
+				continue
+			var row: int = l.get_meta("row", 0)
+			var col: Color = l.get_meta("col", Color.WHITE)
+			# (stacked upward from the base for the preview, downward for his intent)
+			var dy := (count - 1 - row) * step if kind == "preview" else -row * step
+			var bob := sin(_time * 1.6 + row * 0.9) * 0.003
+			var pop := float(n["pop"])
+			l.position = base + Vector3(0, dy + bob + pop * 0.01, 0)
+			l.scale = Vector3.ONE * (1.0 + 0.25 * pop * pop)
+			l.modulate = Color(col, float(n["a"]))
+			l.outline_modulate.a = 0.9 * float(n["a"])
