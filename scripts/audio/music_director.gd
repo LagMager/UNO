@@ -8,18 +8,22 @@ extends Node
 ##   MusicDirector.stop(2.0)                        # fade everything out
 ##   MusicDirector.duck(0.4, 0.5)                   # lower it for a moment (a thunder, a shot)
 
-const MENU := preload("res://assets/audio/music/menu_theme.mp3")
+const MENU := preload("res://assets/audio/music/Dusk_Over_Perdition_2026-12-09T150617.wav")
+const MAP := MENU
 const DEVIL := preload("res://assets/audio/music/devil_theme.mp3")
-const BOSS := preload("res://assets/audio/music/boss_duel.mp3")
+const BOSS := preload("res://assets/audio/music/Devil_s-Hand.mp3")
 const COMIC := preload("res://assets/audio/music/comic_theme.mp3")
+const REST := preload("res://assets/audio/music/solitude.mp3")
+const SHOP := preload("res://assets/audio/music/Lamplight Ledger.wav")
 
 ## Each song's own level (they come out of the generator at different loudness).
 const LEVEL := {
-	"menu_theme": -6.0,
+	"Dusk_Over_Perdition_2026-12-09T150617": -6.0,
 	"devil_theme": -4.0,
-	"boss_duel": -8.0,
+	"Devil_s-Hand": -8.0,
 	"comic_theme": -6.0,
-	"map_theme": -6.0,
+	"solitude": -6.0,
+	"Lamplight Ledger": -6.0,
 }
 
 var _players: Array[AudioStreamPlayer] = []
@@ -61,12 +65,6 @@ func _build() -> void:
 
 
 ## Crossfades to `stream` over `fade` seconds (from silence if nothing is playing).
-## The circle-map song, loaded if it is in the project (null until it is).
-static func map_theme() -> AudioStream:
-	const PATH := "res://assets/audio/music/map_theme.mp3"
-	return load(PATH) as AudioStream if ResourceLoader.exists(PATH) else null
-
-
 static func play(stream: AudioStream, fade := 2.5, from_start := true) -> void:
 	var d := _director()
 	if d == null:

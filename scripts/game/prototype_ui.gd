@@ -808,8 +808,8 @@ func update_layout() -> void:
 
 func _open_combat(staged := false) -> void:
 	_set_scenery("table")
-	# facing the Devil again (a loaded game, a rematch): the duel's music
-	if not staged and encounter.enemy_id == "diablo":
+	# Every fight uses the duel theme; the staged prologue starts it when cards are dealt.
+	if not staged:
 		MusicDirector.play(MusicDirector.BOSS, 3.0)
 	table_stage.new_encounter(encounter, staged)
 	enemy_stage.clear_hit_effects()
@@ -822,9 +822,6 @@ func _open_combat(staged := false) -> void:
 
 func _show_map(_state: RunStateScript = null) -> void:
 	_set_scenery("map")
-	var map_song := MusicDirector.map_theme()
-	if map_song != null:
-		MusicDirector.play(map_song, 3.0)     # the descent through the circles
 	# back on the map: the run is saved here (not the debug ones)
 	if not map_view.debug_tools:
 		_save_run()
@@ -1021,6 +1018,12 @@ func _set_scenery(kind: String) -> void:
 	if kind != _scenery and _scenery != "" and screen_burn != null:
 		screen_burn.burn()
 	_scenery = kind
+	if kind == "shop":
+		MusicDirector.play(MusicDirector.SHOP, 3.0)
+	elif kind == "map":
+		MusicDirector.play(MusicDirector.MAP, 3.0)
+	elif kind in ["saloon", "rest", "zone"]:
+		MusicDirector.play(MusicDirector.REST, 3.0)
 	if main_menu != null:
 		main_menu.visible = kind == "main_menu"
 	backdrop.visible = kind == "saloon"
