@@ -1451,6 +1451,11 @@ func _input(event: InputEvent) -> void:
 const SLEEVE_COL := Color(0.16, 0.12, 0.1)
 var _pose := ["grip", "grip"]        # left, right: which drawing each hand is
 var _pose_pop := [0.0, 0.0]          # a little swell when a hand changes pose (1 -> 0)
+## The change between two drawings is never a swap: the old one fades out over the new one
+## (1 -> 0), and a hand coming back to the fan travels the last stretch into its corner.
+var _pose_prev := ["grip", "grip"]
+var _pose_fade := [0.0, 0.0]
+var _pose_travel := [Vector2.ZERO, Vector2.ZERO]
 var _pose_seq := [0, 0]
 var _hands_gone := 0.0               # 0: your hands are there, 1: dropped off the bottom
 var _defeated := false               # shot: your hands stay down
@@ -1469,6 +1474,12 @@ func set_hand_pose(side: int, pose: String, hold := -1.0) -> void:
 		pose = "grip"
 	_pose_seq[k] += 1
 	if _pose[k] != pose:
+		_pose_prev[k] = _pose[k]
+		_pose_fade[k] = 1.0
+		if pose == "grip":
+			# (it went straight to holding the cards, 9/12: now it comes down and in onto the
+			# fan's corner, settling as the fingers close on it)
+			_pose_travel[k] = Vector2(26.0 * side, -38.0)
 		_pose[k] = pose
 		_pose_pop[k] = 1.0
 	if hold > 0.0:
@@ -1516,36 +1527,51 @@ func _update_cinematic() -> void:
 
 
 func _hand_at(side: int) -> Vector2:
-	return (_grip_l if side < 0 else _grip_r) + Vector2(0, _hands_gone * size.y * 0.7)
+	var travel: Vector2 = _pose_travel[0 if side < 0 else 1]
+	return (_grip_l if side < 0 else _grip_r) + travel + Vector2(0, _hands_gone * size.y * 0.7)
 
 
-func _hand_xf(side: int) -> Transform2D:
+func _hand_xf(side: int, pose := "") -> Transform2D:
 	var k := 0 if side < 0 else 1
 	var pop: float = _pose_pop[k]
 	# the swell: up and back down, a single beat
 	var sw := 1.0 + 0.12 * sin(pop * PI)
-	return DrawnHands.xf(_pose[k], side, _hand_at(side), _shoulder(side), size.y * 0.5, 0.0, sw)
+	if pose == "":
+		pose = _pose[k]
+	return DrawnHands.xf(pose, side, _hand_at(side), _shoulder(side), size.y * 0.5, 0.0, sw)
 
 
 func _draw_hands() -> void:
+	var dt := get_process_delta_time()
 	for k: int in range(2):
-		_pose_pop[k] = maxf(float(_pose_pop[k]) - get_process_delta_time() * 5.0, 0.0)
+		_pose_pop[k] = maxf(float(_pose_pop[k]) - dt * 5.0, 0.0)
+		_pose_fade[k] = maxf(float(_pose_fade[k]) - dt * 7.0, 0.0)
+		# the travel eases out (fast at first, settling into the corner)
+		_pose_travel[k] = (_pose_travel[k] as Vector2).lerp(Vector2.ZERO, 1.0 - exp(-dt * 11.0))
 	if _hands_gone >= 0.999:
 		return
-	for side: int in [-1, 1]:
-		var pose: String = _pose[0 if side < 0 else 1]
-		if pose == "grip":
-			DrawnHands.draw_hand(_fists, pose, side, _hand_xf(side))
+	_draw_layer(_fists, true)
 
 
 ## The hands that are doing something (not holding the fan): in front of the cards.
 func _draw_hands_front() -> void:
 	if _hands_gone >= 0.999:
 		return
+	_draw_layer(_fists_front, false)
+
+
+## One layer of hands: those holding the fan (behind the cards) or the others (in front). During
+## a change the old drawing fades out in its own layer while the new one fades in.
+func _draw_layer(ci: CanvasItem, holding: bool) -> void:
 	for side: int in [-1, 1]:
-		var pose: String = _pose[0 if side < 0 else 1]
-		if pose != "grip":
-			DrawnHands.draw_hand(_fists_front, pose, side, _hand_xf(side))
+		var k := 0 if side < 0 else 1
+		var fade: float = _pose_fade[k]
+		var pose: String = _pose[k]
+		var prev: String = _pose_prev[k]
+		if fade > 0.0 and prev != pose and (prev == "grip") == holding:
+			DrawnHands.draw_hand(ci, prev, side, _hand_xf(side, prev), Color(1, 1, 1, fade))
+		if (pose == "grip") == holding:
+			DrawnHands.draw_hand(ci, pose, side, _hand_xf(side), Color(1, 1, 1, 1.0 - fade * 0.6))
 
 
 func _draw_sleeves() -> void:
