@@ -958,10 +958,24 @@ const DEFEAT_PANELS := [
 
 func play_defeat_comic() -> void:
 	MusicDirector.play(MusicDirector.DEVIL, 4.0)     # his theme again, over what he did to you
+	# (9/12: after his "doble o nada" the page came in all at once, "medio repentino"): a beat to
+	# let the line sit, then the table sinks slowly into the page's ink, and the page opens out
+	# of it
+	var fade := ColorRect.new()
+	fade.color = Color(0.02, 0.015, 0.012, 0.0)    # (the ink of the page's wipe)
+	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(fade)
+	var t := create_tween()
+	t.tween_interval(0.8)
+	t.tween_property(fade, "color:a", 1.0, 1.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	t.tween_interval(0.5)
+	await t.finished
 	var page := ComicIntroScript.new()
 	page.dir = "res://assets/comic/defeat/"
 	page.panels = DEFEAT_PANELS
 	add_child(page)
+	fade.queue_free()
 	await page.play()
 	page.queue_free()
 
