@@ -68,15 +68,17 @@ var smoke_forever := false
 ## (7/12/2026: the smoking is out, the user gave up on that clip. He just stands, idle2 on a
 ## loop: arms loose, no cigar.)
 const NO_SMOKE := true
-## Standing about (NO_SMOKE): he breathes most of the time (a calm stretch of idle2 swayed back and
-## forth slowly) and only every 18-24 s does the whole clip once, settling his stance; then back
-## to breathing. (Looping the 2.7 s clip had him fidgeting every few seconds.)
+## Standing about (NO_SMOKE): ONE frame of idle2, held (idle_hold: the frame where his hips are
+## most centred), and ForasteroLive on top: breathing, his weight now on one leg now the other,
+## the head never quite still. (9/12: idle2 looped, even slowed, swung him from side to side like
+## a pendulum: "no se ve natural".)
 const BREATH_FROM := 0.2
 const BREATH_TO := 0.55
 const BREATH_SPEED := 0.12
 const IDLE_SPEED := 0.4
 var _settling := false
 var _model: Node3D
+var _live: ForasteroLive
 var _breath_t := 0.0
 var _breathe_left := 20.0
 var _prev_t := 0.0
@@ -161,6 +163,10 @@ func _ready() -> void:
 				rest.track_insert_key(i, 0.0, v)
 			rest.loop_mode = Animation.LOOP_LINEAR
 			lib.add_animation("idle_rest", rest)
+	_make_idle_hold()
+	_live = ForasteroLive.new()
+	_live.amount = 0.0
+	skel.add_child(_live)
 	_build_cigar()
 	_flash = OmniLight3D.new()
 	_flash.light_color = Color(1.0, 0.8, 0.45)
@@ -328,9 +334,61 @@ func _rest_clip() -> String:
 	return "idle_smoke" if _cigar.visible else "idle"
 
 
-## His one way of standing about now: idle2 (arms loose) on a loop; the plain idle if missing.
+## His one way of standing about now: idle2 (arms loose) held on one frame; the plain idle if missing.
 func _idle_clip() -> String:
+	if anim.has_animation("idle_hold"):
+		return "idle_hold"
 	return "idle2" if anim.has_animation("idle2") else "idle"
+
+
+## idle2 frozen on its most centred frame (the hips nearest their average left-right place over
+## the clip): a still stance for ForasteroLive to bring alive. A clip of its own so the walk and
+## the turn still fade into it as before.
+func _make_idle_hold() -> void:
+	var src_name := "idle2" if anim.has_animation("idle2") else "idle"
+	if not anim.has_animation(src_name):
+		return
+	var src := anim.get_animation(src_name)
+	var lib := anim.get_animation_library(anim.find_animation_library(src))
+	if lib == null or lib.has_animation("idle_hold"):
+		return
+	var hip := -1
+	for i: int in range(src.get_track_count()):
+		if src.track_get_type(i) == Animation.TYPE_POSITION_3D and str(src.track_get_path(i)).ends_with("Hips"):
+			hip = i
+	var at := src.length * 0.5
+	if hip >= 0:
+		var n := 60
+		var xs: Array[Vector3] = []
+		var mean := Vector3.ZERO
+		for k: int in range(n):
+			var v: Vector3 = src.position_track_interpolate(hip, src.length * k / n)
+			xs.append(v)
+			mean += v / n
+		var best := INF
+		for k: int in range(n):
+			var d := Vector2(xs[k].x - mean.x, xs[k].z - mean.z).length()
+			if d < best:
+				best = d
+				at = src.length * k / n
+	var hold := src.duplicate() as Animation
+	for i: int in range(hold.get_track_count()):
+		var v: Variant = null
+		match hold.track_get_type(i):
+			Animation.TYPE_POSITION_3D:
+				v = src.position_track_interpolate(i, at)
+			Animation.TYPE_ROTATION_3D:
+				v = src.rotation_track_interpolate(i, at)
+			Animation.TYPE_SCALE_3D:
+				v = src.scale_track_interpolate(i, at)
+		if v == null:
+			continue
+		for k: int in range(hold.track_get_key_count(i) - 1, -1, -1):
+			hold.track_remove_key(i, k)
+		hold.track_insert_key(i, 0.0, v)
+	hold.length = 1.0
+	hold.loop_mode = Animation.LOOP_LINEAR
+	lib.add_animation("idle_hold", hold)
 
 
 ## A one-shot (the push): it plays through; no turn or rest clip cuts in. Walking may follow it.
@@ -487,7 +545,7 @@ func _stand(clip: String, blend := 0.8) -> void:
 		_cigar.visible = false
 		_smoke.emitting = false
 		anim.play(clip, blend)
-		anim.speed_scale = IDLE_SPEED
+		anim.speed_scale = 1.0 if clip == "idle_hold" else IDLE_SPEED
 		_settling = false
 		_breathe_left = randf_range(18.0, 24.0)
 		_rest_switch = 9999.0
@@ -637,21 +695,17 @@ func _process(delta: float) -> void:
 		_yaw = lerp_angle(_yaw, _yaw_to, 1.0 - exp(-delta * 4.0))
 	rotation.y = _yaw
 	# standing about: after a while he changes how he stands (the smoke ends on its own)
-	if _goal == null and not _turning and _acting == "" and anim.current_animation in ["idle", "idle2", "idle_rest"]:
+	if _goal == null and not _turning and _acting == "" and anim.current_animation in ["idle", "idle2", "idle_rest", "idle_hold"]:
 		_rest_switch -= delta
 		if _rest_switch <= 0.0:
 			_next_stand()
-	if NO_SMOKE and _goal == null and not _turning and _acting == "" and anim.current_animation == _idle_clip():
-		# the idle runs on, slowly (never frozen, never swayed back and forth): its own little
-		# shift of weight comes round every ~7 s, the breathing below keeps him alive between
+	var still := NO_SMOKE and _goal == null and not _turning and _acting == "" and anim.current_animation == _idle_clip()
+	if still and anim.current_animation != "idle_hold":
 		anim.speed_scale = IDLE_SPEED
-	if NO_SMOKE and _model != null:
-		# breathing: a slow rise and fall (4.2 s), in on a smooth curve, out a little longer
-		_breath_t += delta
-		var b := sin(_breath_t * TAU / 4.2)
-		b = b * 0.5 + 0.5
-		_model.position.y = 0.006 * b * b
-		_model.scale = Vector3(SCALE * (1.0 + 0.004 * b), SCALE * (1.0 + 0.006 * b), SCALE)
+	if _live != null:
+		# standing still he comes alive (eased in, so the walk settles into it); moving, the
+		# clips have him
+		_live.amount = move_toward(_live.amount, 1.0 if still else 0.0, delta * (0.7 if still else 3.0))
 	_flash.light_energy = move_toward(_flash.light_energy, 0.0, delta * 60.0)
 	if _cigar.visible:
 		var glow := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.013)
