@@ -78,6 +78,24 @@ const STREAK_CAP := 5
 var last_combo := ""
 var _plays_this_turn := 0
 
+## Objects you bring to the table (the debug duel, for now). Each one only helps you:
+##  "herradura" (passive): the first +2/+4 he throws at you bounces off (no cards, no chips).
+##  "espejo" (active, once): armed on your turn, his next +2/+4 goes back to him: he eats it.
+##  "bala" (ulti): spends a streak of BULLET_COST or more: he eats BULLET_HIT now, your turn goes on.
+const ITEM_IDS: Array[String] = ["herradura", "espejo", "bala"]
+## Every object's kind: the inventory holds one of each (the keys stay two: Q active, E ulti).
+const ITEM_KINDS := {"herradura": "pasiva", "espejo": "activa", "bala": "ulti"}
+## The inventory holds this many: no more (choosing what to carry is part of it).
+const INVENTORY_SLOTS := 3
+const BULLET_COST := 4
+const BULLET_HIT := 3
+var items: Array[String] = []
+var items_spent: Dictionary = {}
+var mirror_armed := false
+## The bullet just fired: the cards he took and the chips that came back to you (for the table).
+var bullet_drawn: Array[Card] = []
+var bullet_back := 0
+
 
 func _init() -> void:
 	_enemy_state = EnemyState.new("standard", STARTING_HEALTH)
@@ -123,6 +141,10 @@ func new_game(starting_player_health: int = STARTING_HEALTH) -> void:
 	streak = 0
 	last_combo = ""
 	_plays_this_turn = 0
+	items_spent.clear()
+	mirror_armed = false
+	bullet_drawn.clear()
+	bullet_back = 0
 	_new_action()
 	enemy_health = enemy_profile()["health"]
 	completed_rounds = 0
@@ -349,7 +371,24 @@ func _enemy_uno_action() -> void:
 		_bet("enemy", card)
 		var wild_suffix: String = " (%s)" % Card.color_to_string(chosen_color) if card.is_wild() else ""
 		_log("El rival jugó %s%s." % [card_label(card), wild_suffix])
-		if card.draw_penalty > 0:
+		if card.draw_penalty > 0 and mirror_armed:
+			# your pocket mirror: it goes back at him, he eats it (and loses the souls)
+			mirror_armed = false
+			items_spent["espejo"] = true
+			var had_e := enemy_hand.size()
+			_draw_to(enemy_hand, card.draw_penalty)
+			var healed_was := player_healed
+			_damage_enemy(card.draw_penalty)
+			powers_used.append({"power": "penalty", "card": card, "target": "enemy", "drawn": enemy_hand.slice(had_e), "damage": 0, "bonus": 0, "pot": _take_pot("player"), "item": "espejo", "back": player_healed - healed_was})
+			_log("Tu espejo le devuelve el %s: roba %d." % [card_label(card), card.draw_penalty])
+			if _check_outcome():
+				return
+		elif card.draw_penalty > 0 and item_ready("herradura"):
+			# the horseshoe: his first +N on you bounces off (no cards, no chips)
+			items_spent["herradura"] = true
+			powers_used.append({"power": "penalty", "card": card, "target": "player", "drawn": [], "damage": 0, "pot": 0, "item": "herradura"})
+			_log("La herradura te salva del %s." % card_label(card))
+		elif card.draw_penalty > 0:
 			# you draw them, and every card costs you a chip of your soul
 			var had := player_hand.size()
 			_draw_to(player_hand, card.draw_penalty)
@@ -604,6 +643,68 @@ func rounds_to_rush() -> int:
 	return maxi(after - completed_rounds, 0)
 
 
+## The objects of this duel (unknown ids are dropped).
+func give_items(list: Array) -> void:
+	items.clear()
+	for id: Variant in list:
+		var kind: String = ITEM_KINDS.get(str(id), "")
+		if kind == "" or items.size() >= INVENTORY_SLOTS:
+			continue
+		if items.any(func(have: String) -> bool: return ITEM_KINDS.get(have, "") == kind):
+			continue
+		items.append(str(id))
+	items_spent.clear()
+	mirror_armed = false
+
+
+## Can `id` do its thing now (the horseshoe: is it still waiting for his +N).
+func item_ready(id: String) -> bool:
+	if not items.has(id) or items_spent.get(id, false):
+		return false
+	match id:
+		"espejo":
+			return not mirror_armed
+		"bala":
+			return streak >= BULLET_COST
+	return true
+
+
+## Your turn: the mirror goes up (it waits for his next +2/+4). Does not end the turn.
+func arm_mirror() -> bool:
+	if phase != PHASE_PLAYER or not item_ready("espejo"):
+		return false
+	mirror_armed = true
+	_log("Sacas el espejo: su próximo +2/+4 le vuelve.")
+	return true
+
+
+## Your turn: the silver bullet. He eats BULLET_HIT (cards and souls), your streak is spent,
+## your turn goes on.
+func fire_bullet() -> bool:
+	if phase != PHASE_PLAYER or not item_ready("bala"):
+		return false
+	streak = 0
+	last_combo = ""
+	var had := enemy_hand.size()
+	_draw_to(enemy_hand, BULLET_HIT)
+	bullet_drawn.assign(enemy_hand.slice(had))
+	var healed_was := player_healed
+	_damage_enemy(BULLET_HIT)
+	bullet_back = player_healed - healed_was
+	_log("Bala de plata: el rival roba %d." % BULLET_HIT)
+	_check_outcome()
+	return true
+
+
+## What one of your objects says of his next +N ("" none): it bounces, or it goes back to him.
+func _shield_note() -> String:
+	if mirror_armed:
+		return "g:Espejo: se lo come él"
+	if item_ready("herradura"):
+		return "g:Herradura: lo esquivas"
+	return ""
+
+
 ## What your streak adds to each card he eats now.
 func streak_bonus() -> int:
 	return clampi(streak - 1, 0, STREAK_CAP)
@@ -646,6 +747,8 @@ func rival_intent() -> Array[String]:
 		out.append("b:Te roba: %s" % card_label(target))
 	if enemy_hand.size() == 1:
 		out.append("n:Le queda 1")
+	if mirror_armed:
+		out.append("g:Espejo listo")
 	return out
 
 
@@ -681,7 +784,7 @@ func preview_play(card: Card) -> Array[String]:
 	if card.skips_next_uno or card.extra_actions > 0:
 		return out
 	if rushing(completed_rounds + 1) and has_power("conjure_wild"):
-		out.append("b:+4: -%d" % (4 + int(profile.get("penalty_bonus", 0))))
+		out.append(_answer("b:+4: -%d" % (4 + int(profile.get("penalty_bonus", 0)))))
 		return out
 	if card.is_wild():
 		return out
@@ -690,12 +793,18 @@ func preview_play(card: Card) -> Array[String]:
 	if answer == -1:
 		if has_power("conjure_wild"):
 			var four := Card.new(Card.CardColor.WILD, Card.Kind.WILD_DRAW_FOUR if has_power("conjure_four") else Card.Kind.WILD)
-			out.append(("b:+4: -%d" % penalty_cost(four)) if four.draw_penalty > 0 else "b:Comodín")
+			out.append(_answer("b:+4: -%d" % penalty_cost(four)) if four.draw_penalty > 0 else "b:Comodín")
 		else:
 			out.append("g:Roba")
 	elif enemy_hand[answer].draw_penalty > 0:
-		out.append("b:+%d: -%d" % [enemy_hand[answer].draw_penalty, penalty_cost(enemy_hand[answer])])
+		out.append(_answer("b:+%d: -%d" % [enemy_hand[answer].draw_penalty, penalty_cost(enemy_hand[answer])]))
 	return out
+
+
+## His +N as you will see it: one of your objects may take it.
+func _answer(token: String) -> String:
+	var shield := _shield_note()
+	return shield if shield != "" else token
 
 
 ## What drawing does now.

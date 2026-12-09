@@ -34,17 +34,23 @@ const POSES := {
 		"r": ["hand_throw_right.png", Vector2(136, 165), [Vector2(163, 512), Vector2(416, 512)]]},
 }
 
+## The objects' poses (the ultis), until their Gemini pairs are in POSES: each one borrows a
+## drawn pose (a pose in POSES always wins: drop the pair in and it is used).
+##  "gun": finger gun, the silver bullet. "mirror": a pocket mirror held up. "horseshoe": a
+##  horseshoe held up by its middle.
+const STAND_INS := {"gun": "point", "mirror": "open", "horseshoe": "fist"}
+
 static var _tex := {}
 
 
 static func has_pose(pose: String) -> bool:
-	return POSES.has(pose)
+	return POSES.has(pose) or STAND_INS.has(pose)
 
 
 ## The picture, the grip and the sleeve's edge for a pose, for this side (mirrored for the left).
 static func data(pose: String, side: int) -> Dictionary:
 	if not POSES.has(pose):
-		pose = "grip"
+		pose = STAND_INS.get(pose, "grip")
 	var e: Array = POSES[pose]["l" if side < 0 else "r"]
 	var key := pose + ("L" if side < 0 else "R")
 	if not _tex.has(key):
