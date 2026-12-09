@@ -39,23 +39,23 @@ theme_override_constants/separation = 16
 theme_type_variation = &"HeaderLabel"
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "Expedition Map"
+text = "Mapa de la expedición"
 
 [node name="StatsLabel" type="Label" parent="Column/Header"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_font_sizes/font_size = 16
-text = "HP: 8 / 8  |  Gold: 30"
+text = "Vida: 8 / 8  |  Oro: 30"
 
 [node name="SeedLabel" type="Label" parent="Column/Header"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.7, 0.75, 1)
-text = "Seed: 1337"
+text = "Semilla: 1337"
 
 [node name="StatusBanner" type="Label" parent="Column"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
-text = "Select a highlighted node to advance"
+text = "Elige un punto marcado para avanzar"
 
 [node name="MapPanel" type="PanelContainer" parent="Column"]
 layout_mode = 2
@@ -76,15 +76,15 @@ theme_override_constants/separation = 10
 
 [node name="RestartRunButton" type="Button" parent="Column/Footer"]
 layout_mode = 2
-text = "New Map Run"
+text = "Nuevo mapa"
 
 [node name="DeckButton" type="Button" parent="Column/Footer"]
 layout_mode = 2
-text = "Deck (60)"
+text = "Baraja (60)"
 
 [node name="ChooseModeButton" type="Button" parent="Column/Footer"]
 layout_mode = 2
-text = "Choose mode"
+text = "Elegir modo"
 
 [node name="Spacer" type="Control" parent="Column/Footer"]
 layout_mode = 2
@@ -94,4 +94,4 @@ size_flags_horizontal = 3
 layout_mode = 2
 theme_override_colors/font_color = Color(0.75, 0.75, 0.78, 1)
 theme_override_font_sizes/font_size = 12
-text = "[⚔] Encounter   [?] Decision   [$] Shop   [+] Safe Room   [!] Elite   [★] Boss"
+text = "[⚔] Duelo   [?] Decisión   [$] Tienda   [+] Descanso   [!] Élite   [★] Jefe"

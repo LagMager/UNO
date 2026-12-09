@@ -9,7 +9,7 @@ script = ExtResource("1_reward_panel")
 
 [node name="RewardTitle" type="Label" parent="."]
 layout_mode = 2
-text = "Victory Reward — Choose 1 card to add to your deck (or Skip):"
+text = "Botín de la victoria — Elige 1 carta para tu baraja (o pasa):"
 horizontal_alignment = 1
 
 [node name="RewardRow" type="HBoxContainer" parent="."]

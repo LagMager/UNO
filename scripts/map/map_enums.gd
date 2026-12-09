@@ -16,34 +16,34 @@ enum NodeType {
 static func node_type_to_string(node_type: NodeType) -> String:
 	match node_type:
 		NodeType.ENCOUNTER:
-			return "Encounter"
+			return "Duelo"
 		NodeType.DECISION:
-			return "Decision"
+			return "Decisión"
 		NodeType.SHOP:
-			return "Shop"
+			return "Tienda"
 		NodeType.SAFE_ROOM:
-			return "Safe Room"
+			return "Descanso"
 		NodeType.ELITE:
-			return "Elite"
+			return "Élite"
 		NodeType.BOSS:
-			return "Boss"
+			return "Jefe"
 		_:
-			return "Unknown"
+			return "Desconocido"
 
 
 static func node_type_from_string(label: String) -> NodeType:
 	match label.strip_edges().to_lower():
-		"encounter":
+		"encounter", "duelo":
 			return NodeType.ENCOUNTER
-		"decision", "event":
+		"decision", "event", "decisión":
 			return NodeType.DECISION
-		"shop":
+		"shop", "tienda":
 			return NodeType.SHOP
-		"safe_room", "safe room", "rest", "rest_site":
+		"safe_room", "safe room", "rest", "rest_site", "descanso":
 			return NodeType.SAFE_ROOM
-		"elite":
+		"elite", "élite":
 			return NodeType.ELITE
-		"boss":
+		"boss", "jefe":
 			return NodeType.BOSS
 		_:
 			return NodeType.ENCOUNTER

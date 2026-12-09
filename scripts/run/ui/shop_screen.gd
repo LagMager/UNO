@@ -42,7 +42,7 @@ func _ready() -> void:
 	_caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_caption.modulate.a = 0.0
 	_leave = Button.new()
-	_leave.text = "Leave"
+	_leave.text = "Salir"
 	_leave.custom_minimum_size = Vector2(120, 42)
 	_leave.pressed.connect(leave)
 	add_child(_leave)
@@ -137,7 +137,7 @@ func _sync() -> void:
 	if data.heal_amount > 0:
 		_prices[view.bottle_index] = _price_label(data.heal_price)
 	_purse_label.text = str(state.gold)
-	_hp_label.text = "HP  %d / %d" % [maxi(state.current_health, 0), state.max_health]
+	_hp_label.text = "Vida  %d / %d" % [maxi(state.current_health, 0), state.max_health]
 
 
 func _price_label(price: int) -> Label:
@@ -213,7 +213,7 @@ func _describe(i: int) -> String:
 	if i < 0:
 		return ""
 	if i == view.bottle_index:
-		return "Whisky · +%d HP" % _iv.get_shop_data().heal_amount
+		return "Whisky · +%d de vida" % _iv.get_shop_data().heal_amount
 	var cards := _iv.get_shop_cards()
 	return RewardSystem.describe_card(cards[i]) if i < cards.size() else ""
 

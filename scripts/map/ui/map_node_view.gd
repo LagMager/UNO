@@ -43,19 +43,19 @@ func setup_node(node_data: MapNodeData, state: VisualState) -> void:
 
 	match visual_state:
 		VisualState.COMPLETED:
-			state_label.text = "COMPLETED"
+			state_label.text = "HECHO"
 			disabled = true
 		VisualState.CURRENT:
-			state_label.text = "CURRENT"
+			state_label.text = "AQUÍ"
 			disabled = true
 		VisualState.REACHABLE:
-			state_label.text = "SELECTABLE"
+			state_label.text = "DISPONIBLE"
 			disabled = false
 		VisualState.DISCOVERED:
-			state_label.text = "AHEAD"
+			state_label.text = "MÁS ADELANTE"
 			disabled = true
 		_:
-			state_label.text = "LOCKED"
+			state_label.text = "BLOQUEADO"
 			disabled = true
 
 	tooltip_text = "%s (%s)\n%s" % [

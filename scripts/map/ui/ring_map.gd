@@ -9,14 +9,14 @@ extends Control
 ## The node buttons stay on top (MapGraphCanvas); this tells them where to stand.
 
 const ZONES := [
-	{"name": "THE MESQUITE", "circle": "Before the first circle", "hand": "The Mesquite", "line": "A thorny wood with no light at all. Sinners and desert beasts come out of the dark.",
+	{"name": "EL MEZQUITAL", "circle": "Antes del primer círculo", "hand": "El Mezquital", "line": "Un monte de espinas sin una pizca de luz. Pecadores y bestias del desierto salen de lo oscuro.",
 		"tint": Color(0.17, 0.12, 0.08)},
-	{"name": "LIMBO", "circle": "The first circle", "hand": "Limbo, the first circle", "line": "Scorched earth, chains and gallows. Grey shades that forbid your special cards.",
+	{"name": "LIMBO", "circle": "El primer círculo", "hand": "Limbo, el primer círculo", "line": "Tierra quemada, cadenas y horcas. Sombras grises que te prohíben las cartas especiales.",
 		"tint": Color(0.13, 0.125, 0.12)},
-	{"name": "LUST", "circle": "The second circle", "hand": "Lust, the second circle", "line": "Winds of ash and sand drag the souls round and round, and swap the cards in your hand.",
+	{"name": "LUJURIA", "circle": "El segundo círculo", "hand": "Lujuria, el segundo círculo", "line": "Vientos de ceniza y arena arrastran a las almas en círculos, y te revuelven las cartas de la mano.",
 		"tint": Color(0.17, 0.065, 0.05)},
 ]
-const PIT := {"name": "THE PIT", "circle": "At the bottom", "hand": "The Pit", "line": "At the bottom, someone deals the last hand."}
+const PIT := {"name": "EL ABISMO", "circle": "En el fondo", "hand": "El abismo", "line": "Allá en el fondo, alguien reparte la última mano."}
 const INK := Color(0.02, 0.015, 0.012, 1)
 const RIM_INK := Color(0.55, 0.46, 0.36, 0.7)
 const DRAW_INK := Color(0.05, 0.035, 0.03, 0.85)

@@ -261,8 +261,8 @@ static func _build_content_pools(cfg: MapGeneratorConfig) -> Dictionary:
 	var normal_pool: Array[EncounterData] = cfg.normal_encounters.duplicate()
 	if normal_pool.is_empty():
 		normal_pool = [
-			EncounterData.new("enc_standard", "standard", EncounterData.Tier.NORMAL, "Card Sentry", "Balanced UNO duelist."),
-			EncounterData.new("enc_trickster", "trickster", EncounterData.Tier.NORMAL, "Trickster", "Prioritizes Replay and Skip actions."),
+			EncounterData.new("enc_standard", "standard", EncounterData.Tier.NORMAL, "Centinela de cartas", "Duelista de UNO parejo."),
+			EncounterData.new("enc_trickster", "trickster", EncounterData.Tier.NORMAL, "Tramposo", "Prefiere jugar Repetir y Salto."),
 		]
 
 	var elite_pool: Array[EncounterData] = cfg.elite_encounters.duplicate()
@@ -271,8 +271,8 @@ static func _build_content_pools(cfg: MapGeneratorConfig) -> Dictionary:
 			"elite_aggressor",
 			"aggressor",
 			EncounterData.Tier.ELITE,
-			"Elite Aggressor",
-			"Relentless attacker with reinforced health."
+			"Agresor de élite",
+			"Ataca sin parar y aguanta más."
 		)
 		elite_aggressor.health_override = 10
 		elite_aggressor.gold_reward = 30
@@ -280,8 +280,8 @@ static func _build_content_pools(cfg: MapGeneratorConfig) -> Dictionary:
 			"elite_trickster",
 			"trickster",
 			EncounterData.Tier.ELITE,
-			"Elite Illusionist",
-			"Chains action cards and hits harder."
+			"Ilusionista de élite",
+			"Encadena cartas de acción y pega más duro."
 		)
 		elite_trickster.health_override = 10
 		elite_trickster.gold_reward = 30
@@ -293,8 +293,8 @@ static func _build_content_pools(cfg: MapGeneratorConfig) -> Dictionary:
 			"boss_grand_dealer",
 			"aggressor",
 			EncounterData.Tier.BOSS,
-			"The Grand Dealer",
-			"Boss encounter: attacks every round with high health."
+			"El Gran Tahúr",
+			"Jefe: ataca cada ronda y tiene mucha vida."
 		)
 		grand_dealer.health_override = 12
 		grand_dealer.gold_reward = 50
@@ -304,66 +304,66 @@ static func _build_content_pools(cfg: MapGeneratorConfig) -> Dictionary:
 	if decision_pool.is_empty():
 		var follow_up_blessing := DecisionData.new(
 			"decision_altar_sanctum",
-			"The Inner Sanctum",
-			"The altar parts to reveal a chamber of gleaming cards.",
+			"El santuario interior",
+			"El altar se abre y deja ver una cámara llena de cartas relucientes.",
 			[
 				ChoiceData.new(
-					"Claim the Wild Relic (+1 Wild Card)",
-					[OutcomeData.new("You add a Wild card to your deck.", [AddCardEffect.new(Card.new(Card.CardColor.WILD, Card.Kind.WILD))])]
+					"Tomar la reliquia Comodín (+1 Comodín)",
+					[OutcomeData.new("Añades un Comodín a tu baraja.", [AddCardEffect.new(Card.new(Card.CardColor.WILD, Card.Kind.WILD))])]
 				),
 				ChoiceData.new(
-					"Take the coin coffer (+20 Gold)",
-					[OutcomeData.new("You pocket 20 gold from the sanctum.", [GoldEffect.new(20)])]
+					"Tomar el cofre de monedas (+20 de oro)",
+					[OutcomeData.new("Te guardas 20 de oro del santuario.", [GoldEffect.new(20)])]
 				),
 			]
 		)
 
 		var crimson_altar := DecisionData.new(
 			"decision_crimson_altar",
-			"The Crimson Altar",
-			"An ornate UNO shrine hums with unstable energy. You may offer vitality or gold to unlock the Inner Sanctum.",
+			"El altar carmesí",
+			"Un altar de UNO, recargado de adornos, zumba con una energía inestable. Puedes ofrecer vida u oro para abrir el santuario interior.",
 			[
 				ChoiceData.new(
-					"Offer 15 Gold to the shrine",
-					[OutcomeData.new("The altar accepts your tribute and opens a hidden passage.", [GoldEffect.new(-15)], follow_up_blessing)],
+					"Ofrecer 15 de oro al altar",
+					[OutcomeData.new("El altar acepta tu tributo y abre un pasadizo escondido.", [GoldEffect.new(-15)], follow_up_blessing)],
 					[MinGoldCondition.new(15)]
 				),
 				ChoiceData.new(
-					"Offer 2 HP in blood tribute",
-					[OutcomeData.new("Your vitality awakens the altar's inner chamber.", [HealthEffect.new(-2)], follow_up_blessing)],
+					"Ofrecer 2 de vida en tributo de sangre",
+					[OutcomeData.new("Tu sangre despierta la cámara interior del altar.", [HealthEffect.new(-2)], follow_up_blessing)],
 					[MinHealthCondition.new(3)]
 				),
 				ChoiceData.new(
-					"Step away respectfully (+1 HP)",
-					[OutcomeData.new("You catch your breath and continue down the path.", [HealthEffect.new(1)])]
+					"Retirarse con respeto (+1 de vida)",
+					[OutcomeData.new("Recobras el aliento y sigues camino abajo.", [HealthEffect.new(1)])]
 				),
 			]
 		)
 
 		var collector_event := DecisionData.new(
 			"decision_wandering_collector",
-			"Wandering Collector",
-			"A cloaked collector offers a trade from a gilded deck box.",
+			"El coleccionista errante",
+			"Un coleccionista encapuchado te ofrece un trato desde un estuche dorado.",
 			[
 				ChoiceData.new(
-					"Pay 10 Gold for an Upgraded Red Replay",
-					[OutcomeData.new("The collector hands you a gleaming Red Replay.", [
+					"Pagar 10 de oro por un Repetir rojo mejorado",
+					[OutcomeData.new("El coleccionista te pasa un Repetir rojo reluciente.", [
 						GoldEffect.new(-10),
 						AddCardEffect.new(_make_upgraded_card(Card.CardColor.RED, Card.Kind.REPLAY)),
 					])],
 					[MinGoldCondition.new(10)]
 				),
 				ChoiceData.new(
-					"Trade 1 HP for 15 Gold",
-					[OutcomeData.new("The collector pays you 15 gold for a vial of vitality.", [
+					"Cambiar 1 de vida por 15 de oro",
+					[OutcomeData.new("El coleccionista te paga 15 de oro por un frasco de tu sangre.", [
 						HealthEffect.new(-1),
 						GoldEffect.new(15),
 					])],
 					[MinHealthCondition.new(2)]
 				),
 				ChoiceData.new(
-					"Decline and move on",
-					[OutcomeData.new("You part ways with the collector.")]
+					"Rechazar y seguir",
+					[OutcomeData.new("Te despides del coleccionista.")]
 				),
 			]
 		)
@@ -372,13 +372,13 @@ static func _build_content_pools(cfg: MapGeneratorConfig) -> Dictionary:
 	var shop_pool: Array[ShopData] = cfg.shops.duplicate()
 	if shop_pool.is_empty():
 		shop_pool = [
-			ShopData.new("shop_bazaar", "Card Bazaar", "Spend gold on new cards or recovery."),
+			ShopData.new("shop_bazaar", "Bazar de cartas", "Gasta oro en cartas nuevas o en curarte."),
 		]
 
 	var rest_pool: Array[RestSiteData] = cfg.rest_sites.duplicate()
 	if rest_pool.is_empty():
 		rest_pool = [
-			RestSiteData.new("rest_sanctuary", 3, true, "Safe Room", "Recover 3 HP or upgrade a card in your deck."),
+			RestSiteData.new("rest_sanctuary", 3, true, "Descanso", "Recupera 3 de vida o mejora una carta de tu baraja."),
 		]
 
 	return {

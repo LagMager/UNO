@@ -18,7 +18,7 @@ func render_enemy(encounter: RefCounted) -> void:
 	enemy_name_label.text = profile["name"].to_upper()
 	enemy_health_bar.max_value = profile["health"]
 	enemy_health_bar.value = maxi(encounter.enemy_health, 0)
-	enemy_health_label.text = "Enemy HP  %d / %d" % [maxi(encounter.enemy_health, 0), profile["health"]]
+	enemy_health_label.text = "Vida del rival  %d / %d" % [maxi(encounter.enemy_health, 0), profile["health"]]
 
 
 func show_hit(damage: int) -> void:

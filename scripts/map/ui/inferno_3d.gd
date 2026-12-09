@@ -9,7 +9,7 @@ extends SubViewportContainer
 ## this tells them where to stand (screen_pos_of).
 
 const RingMapScript = preload("res://scripts/map/ui/ring_map.gd")
-const PIXEL_SHRINK := 3
+const PIXEL_SHRINK := 2
 const U := 0.01                 # meters per map unit
 const STEP := 0.38              # how much lower each floor is
 const PIT_DEPTH := 1.3

@@ -11,8 +11,8 @@ func _init(
 	p_id: String = "rest_default",
 	p_heal_amount: int = 3,
 	p_allow_upgrade: bool = true,
-	p_name: String = "Safe Room",
-	p_description: String = "Rest to recover health or upgrade a card in your deck."
+	p_name: String = "Descanso",
+	p_description: String = "Descansa para recuperar vida o mejora una carta de tu baraja."
 ) -> void:
 	super._init(p_id, p_name, p_description)
 	heal_amount = p_heal_amount

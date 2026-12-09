@@ -64,7 +64,7 @@ func _populate_enemy_choices() -> void:
 	for id: String in EnemyProfiles.ORDER:
 		var profile: Dictionary = EnemyProfiles.get_profile(id)
 		var button := Button.new()
-		button.name = "%sButton" % profile["name"]
+		button.name = "%sButton" % id.capitalize()
 		button.text = "%s — %s" % [profile["name"], profile["description"]]
 		button.custom_minimum_size.y = 42
 		button.pressed.connect(request_single_encounter.bind(id))

@@ -25,13 +25,13 @@ func render_rewards(session: RefCounted) -> void:
 		var button := CARD_VIEW.instantiate() as CardViewControl
 		button.custom_minimum_size = Vector2(124, 136)
 		reward_row.add_child(button)
-		var details: String = RewardSystem.describe_card(reward_card).trim_prefix("%d DMG" % reward_card.get_damage()).trim_prefix(" · ")
+		var details: String = RewardSystem.describe_card(reward_card).trim_prefix("%d DAÑO" % reward_card.get_damage()).trim_prefix(" · ")
 		button.show_card(reward_card, details)
 		button.pressed.connect(select_reward.bind(index))
 
 	var skip_button := Button.new()
 	skip_button.name = "SkipRewardButton"
-	skip_button.text = "Skip"
+	skip_button.text = "Pasar"
 	skip_button.custom_minimum_size = Vector2(72, 56)
 	skip_button.pressed.connect(skip_reward)
 	reward_row.add_child(skip_button)

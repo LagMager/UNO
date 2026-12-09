@@ -49,14 +49,14 @@ func render_map(run_state: RunState = _run_state) -> void:
 	if not is_node_ready() or _run_state == null:
 		return
 
-	stats_label.text = "HP: %d / %d  |  Gold: %d" % [
+	stats_label.text = "Vida: %d / %d  |  Oro: %d" % [
 		maxi(_run_state.current_health, 0),
 		_run_state.max_health,
 		_run_state.gold
 	]
 	var seed_val: int = _run_state.map_data.generation_seed if _run_state.map_data != null else 0
-	seed_label.text = "Seed: %d" % seed_val
-	deck_button.text = "Deck (%d)" % _run_state.player_deck.size()
+	seed_label.text = "Semilla: %d" % seed_val
+	deck_button.text = "Baraja (%d)" % _run_state.player_deck.size()
 	if hud != null and not hud.deck_clicked.is_connected(_on_hud_deck):
 		hud.deck_clicked.connect(_on_hud_deck)
 	if hud != null:
@@ -64,14 +64,14 @@ func render_map(run_state: RunState = _run_state) -> void:
 
 	if _run_state.run_finished:
 		if _run_state.run_victory:
-			status_banner.text = "RUN COMPLETE — BOSS DEFEATED!"
+			status_banner.text = "¡PARTIDA COMPLETA — JEFE DERROTADO!"
 			status_banner.add_theme_color_override("font_color", Color(0.8, 0.75, 0.64, 1))
 		else:
-			status_banner.text = "RUN ENDED — DEFEAT"
+			status_banner.text = "FIN DE LA PARTIDA — DERROTA"
 			status_banner.add_theme_color_override("font_color", Color(0.6, 0.14, 0.08, 1))
 	else:
 		var reachable: PackedStringArray = _run_state.get_reachable_node_ids()
-		status_banner.text = "Choose where to go next (%d)" % reachable.size()
+		status_banner.text = "Elige a dónde ir (%d)" % reachable.size()
 		status_banner.add_theme_color_override("font_color", Color(0.85, 0.42, 0.18, 1))
 
 	graph_canvas.render_graph(_run_state)
@@ -118,7 +118,7 @@ func _dress_as_old_map() -> void:
 	_build_info(panel)
 	_build_details(panel)
 	_build_debug_tools()
-	title_label.text = "The Descent"
+	title_label.text = "El descenso"
 	# the header floats over the map (it was a black band above it)
 	var info_layer := panel.get_node("Info") as Control
 	var header := $Column/Header as Control
@@ -134,7 +134,7 @@ func _dress_as_old_map() -> void:
 	header.add_child(hud)
 	header.move_child(hud, stats_label.get_index())
 	seed_label.visible = false   # the seed lives in the pause menu (Esc), where it can be copied
-	choose_mode_button.text = "Leave"
+	choose_mode_button.text = "Salir"
 	hint_label.visible = false   # the medallions say what each place is
 
 
@@ -146,12 +146,12 @@ const BONE := Color(0.8, 0.75, 0.64, 1)
 const ASH := Color(0.55, 0.5, 0.43, 1)
 const EMBER_TXT := Color(0.85, 0.42, 0.18, 1)
 const TYPE_WORDS := {
-	MapEnums.NodeType.ENCOUNTER: ["A fight", "A sinner blocks the trail. Win and the way opens."],
-	MapEnums.NodeType.ELITE: ["A stronger fight", "Something worse than a sinner. Harder, and it pays better."],
-	MapEnums.NodeType.DECISION: ["A crossroads", "Something happens here. You will have to choose."],
-	MapEnums.NodeType.SHOP: ["A trader", "Spend what you carry on cards or a drink."],
-	MapEnums.NodeType.SAFE_ROOM: ["A rest point", "A fire under the stars. Rest, or work on a card."],
-	MapEnums.NodeType.BOSS: ["The last hand", "The one who waits at the bottom of the pit."],
+	MapEnums.NodeType.ENCOUNTER: ["Un duelo", "Un pecador te cierra el paso. Gana y se abre el camino."],
+	MapEnums.NodeType.ELITE: ["Un duelo más duro", "Algo peor que un pecador. Más difícil, y paga mejor."],
+	MapEnums.NodeType.DECISION: ["Una encrucijada", "Aquí pasa algo. Te va a tocar escoger."],
+	MapEnums.NodeType.SHOP: ["Un comerciante", "Gasta lo que traes en cartas o en un trago."],
+	MapEnums.NodeType.SAFE_ROOM: ["Un descanso", "Una fogata bajo las estrellas. Descansa, o trabaja una carta."],
+	MapEnums.NodeType.BOSS: ["La última mano", "El que espera en el fondo del abismo."],
 }
 
 var inferno: Inferno3DScript
@@ -243,7 +243,7 @@ func _on_node_hovered(id: String) -> void:
 	if node_data == null:
 		_node_kind.text = ""
 		_node_title.text = ""
-		_node_line.text = "Embers mark where you can go."
+		_node_line.text = "Las brasas marcan a dónde puedes ir."
 		return
 	var words: Array = TYPE_WORDS.get(node_data.node_type, ["", ""])
 	var zone := inferno.zone_info(inferno.zone_of_floor(node_data.floor_index))
@@ -303,7 +303,7 @@ func _build_details(panel: Control) -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	col.add_child(row)
 	_d_go = Button.new()
-	_d_go.text = "Go"
+	_d_go.text = "Ir"
 	_d_go.custom_minimum_size = Vector2(130, 42)
 	_d_go.focus_mode = Control.FOCUS_NONE
 	_d_go.pressed.connect(func() -> void:
@@ -312,7 +312,7 @@ func _build_details(panel: Control) -> void:
 		request_select_node(id))
 	row.add_child(_d_go)
 	var back := Button.new()
-	back.text = "Back"
+	back.text = "Volver"
 	back.custom_minimum_size = Vector2(130, 42)
 	back.focus_mode = Control.FOCUS_NONE
 	back.pressed.connect(_close_details)
@@ -424,7 +424,7 @@ func _build_debug_tools() -> void:
 	_debug_box.offset_right = -16
 	# in the free Info layer: the MapPanel (a PanelContainer) stretched them over the whole map
 	$Column/MapPanel.get_node("Info").add_child(_debug_box)
-	for entry: Array in [["Circle up", -1], ["Descend", 1]]:
+	for entry: Array in [["Subir círculo", -1], ["Bajar", 1]]:
 		var b := Button.new()
 		b.text = entry[0]
 		b.focus_mode = Control.FOCUS_NONE

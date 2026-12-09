@@ -26,6 +26,6 @@ func is_met(run_state: RunState) -> bool:
 
 func describe() -> String:
 	if card_kind == Card.Kind.WILD:
-		return "Requires Wild card"
+		return "Requiere un Comodín"
 	var sample := Card.new(card_color, card_kind, card_number)
-	return "Requires %s" % sample.get_label()
+	return "Requiere %s" % sample.get_label()

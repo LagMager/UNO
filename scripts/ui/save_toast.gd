@@ -75,7 +75,7 @@ func _process(delta: float) -> void:
 func show_saving() -> void:
 	if _tween != null:
 		_tween.kill()
-	_label.text = "Saving..."
+	_label.text = "Guardando..."
 	_spinning = true
 	_place()
 	_tween = create_tween()
@@ -83,7 +83,7 @@ func show_saving() -> void:
 	_tween.tween_interval(0.9)
 	_tween.tween_callback(func() -> void:
 		_spinning = false
-		_label.text = "Saved"
+		_label.text = "Guardado"
 		_wheel.queue_redraw()
 		_place())
 	_tween.tween_interval(1.0)

@@ -24,13 +24,13 @@ func _ready() -> void:
 	film.material = fm
 	add_child(film)
 	_back = Button.new()
-	_back.text = "Back"
+	_back.text = "Volver"
 	_back.custom_minimum_size = Vector2(120, 42)
 	_back.focus_mode = Control.FOCUS_NONE
 	_back.pressed.connect(func() -> void: closed.emit())
 	add_child(_back)
 	_hint = Label.new()
-	_hint.text = "Drag to look around · R to recenter · 1 2 3 change circle"
+	_hint.text = "Arrastra para mirar · R para centrar · 1 2 3 cambian de círculo"
 	_hint.add_theme_font_size_override("font_size", 14)
 	_hint.modulate = Color(0.85, 0.8, 0.7, 0.6)
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -58,7 +58,7 @@ func _layout() -> void:
 	_hint.position = Vector2(16, size.y - 32)
 
 
-const CIRCLE_NAMES := ["Mesquite", "Limbo", "Lust"]
+const CIRCLE_NAMES := ["Mezquital", "Limbo", "Lujuria"]
 var _circles: HBoxContainer
 
 

@@ -10,8 +10,8 @@ extends NodeContentData
 
 func _init(
 	p_id: String = "decision_default",
-	p_title: String = "Mysterious Crossroads",
-	p_description: String = "You encounter a strange figure along the path.",
+	p_title: String = "Encrucijada misteriosa",
+	p_description: String = "Te cruzas con una figura extraña en el camino.",
 	p_choices: Array[ChoiceData] = []
 ) -> void:
 	super._init(p_id, p_title, p_description)
