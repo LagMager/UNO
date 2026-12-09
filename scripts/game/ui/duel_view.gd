@@ -2889,9 +2889,9 @@ func update_player_hand(buttons: Array, grip_l: Vector2, grip_r: Vector2) -> voi
 		var id: int = card.get_instance_id() if card != null else -1 - i
 		seen[id] = true
 		var xf := to_local * b.get_global_transform()
-		var depth := HAND_DEPTH + i * 0.0015
-		if b.get_meta("front", false):
-			depth = HAND_DEPTH - 0.006           # the card you point at: in front of the others
+		# (9/12: each card in front of the one before it, like a held fan, as the mouse picks
+		# them: the left ones were on top and you had to aim beside the card you wanted)
+		var depth := HAND_DEPTH - i * 0.0015
 		var tl := camera.project_position(_to_vp(xf * Vector2.ZERO), depth)
 		var tr := camera.project_position(_to_vp(xf * Vector2(b.size.x, 0)), depth)
 		var bl := camera.project_position(_to_vp(xf * Vector2(0, b.size.y)), depth)
@@ -6231,34 +6231,56 @@ var _fuse_show := 0.0
 var _fuse_sec := 0
 var _fuse_pop := 0.0
 var _fuse_rope_mats: Array = []
-const ROPE_COLS := [Color(0.62, 0.45, 0.28), Color(0.53, 0.38, 0.24)]
-const FUSE_SEGS := 30
+## Each piece of cord has its ink line (a fatter black one just behind) and its shadow on the
+## table (offset down-right, see-through).
+var _fuse_ink: Array[MeshInstance3D] = []
+var _fuse_shadow: Array[MeshInstance3D] = []
+## How many seconds a whole fuse lasts (table_stage's turn).
+var fuse_seconds := 15.0
+const ROPE_COLS := [Color(0.66, 0.48, 0.3), Color(0.5, 0.35, 0.21)]
+const ASH := Color(0.13, 0.1, 0.085)
+const EMBER := Color(1.0, 0.45, 0.12)
+const FUSE_SEGS := 96
 const FUSE_DEPTH := 0.42
+## The burnt stretch left behind the flame (share of the fuse): ember, then ash, then gone.
+const FUSE_ASH := 0.06
+## (9/12: "más composición... que se vaya quemando en espiral, siguiendo la mecha") the cord
+## comes in from the right in a lazy wave and ends curled in a spiral: the last seconds the
+## flame runs round and round into its middle.
+const FUSE_SPIRAL := 0.42          # share of the fuse in the coil
+const FUSE_TURNS := 2.1
 
 
 func _build_fuse() -> void:
 	_fuse = Node3D.new()
 	_world.add_child(_fuse)
-	var rope := StandardMaterial3D.new()
-	rope.albedo_color = Color(0.62, 0.45, 0.28)
-	rope.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var rope_dark := StandardMaterial3D.new()
-	rope_dark.albedo_color = Color(0.53, 0.38, 0.24)
-	rope_dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_fuse_rope_mats = [rope, rope_dark]
+	var ink := StandardMaterial3D.new()
+	ink.albedo_color = Color(0.04, 0.025, 0.02)
+	ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var shade := StandardMaterial3D.new()
+	shade.albedo_color = Color(0.0, 0.0, 0.0, 0.45)
+	shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_fuse_rope_mats.clear()
 	for i: int in range(FUSE_SEGS):
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.0024
-		cm.bottom_radius = 0.0024
-		cm.height = 1.0
-		cm.radial_segments = 6
-		cm.rings = 1
-		mi.mesh = cm
-		mi.material_override = rope if i % 2 == 0 else rope_dark   # (the twist of the cord)
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_fuse.add_child(mi)
-		_fuse_segs.append(mi)
+		var m := StandardMaterial3D.new()     # (one each: the heat and the ash color them apart)
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = ROPE_COLS[(i / 2) % 2]
+		_fuse_rope_mats.append(m)
+		for kind: int in range(3):
+			var mi := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			var r: float = [0.0026, 0.0040, 0.0034][kind]
+			cm.top_radius = r
+			cm.bottom_radius = r
+			cm.height = 1.0
+			cm.radial_segments = 6
+			cm.rings = 1
+			mi.mesh = cm
+			mi.material_override = [m, ink, shade][kind]
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_fuse.add_child(mi)
+			[_fuse_segs, _fuse_ink, _fuse_shadow][kind].append(mi)
 	_fuse_spark = Node3D.new()
 	_fuse.add_child(_fuse_spark)
 	for layer: Array in [[Vector2(0.016, 0.026), 0.0, 0.2, 0.1], [Vector2(0.01, 0.018), 0.05, 0.63, -0.1]]:
@@ -6327,11 +6349,28 @@ func _fuse_layers(n: Node) -> void:
 
 
 ## A point of the fuse's line on screen (0..1 along it), out in the scene in front of the camera.
-func _fuse_point(t: float, drop: float) -> Vector3:
+func _fuse_point(t: float, drop: float, extra := 0.0, nudge := Vector2.ZERO) -> Vector3:
 	var vs := camera.get_viewport().get_visible_rect().size
-	var x := lerpf(0.3, 0.7, t)
-	var y := 0.975 + drop * 0.12 + sin(t * 17.0) * 0.004 + sin(t * 5.0) * 0.006
-	return camera.project_position(Vector2(vs.x * x, vs.y * y), FUSE_DEPTH)
+	var p := _fuse_screen(t, vs)
+	p.y += drop * 0.12
+	return camera.project_position(Vector2(vs.x * p.x, vs.y * p.y) + nudge, FUSE_DEPTH + extra)
+
+
+## The fuse's line on screen (fractions of the screen), t = 0 its curled end .. 1 where it starts.
+func _fuse_screen(t: float, vs: Vector2) -> Vector2:
+	var ah := vs.y / vs.x                     # (a circle on screen: x in units of the height)
+	var radius := 0.034
+	var join := Vector2(0.43, 0.972)          # where the wave meets the coil
+	if t >= FUSE_SPIRAL:
+		var s := (t - FUSE_SPIRAL) / (1.0 - FUSE_SPIRAL)
+		var x := lerpf(join.x, 0.72, s)
+		var y := join.y + sin(s * PI) * 0.012 * sin(s * 9.0 + 0.6) - s * 0.006
+		return Vector2(x, y)
+	var s2 := t / FUSE_SPIRAL                 # 1 at the outside of the coil .. 0 at its middle
+	var c := join - Vector2(radius * ah, 0.0)
+	var ang := (1.0 - s2) * FUSE_TURNS * TAU
+	var r := radius * pow(s2, 0.8)
+	return c + Vector2(cos(ang) * r * ah, -sin(ang) * r)
 
 
 func _update_fuse(delta: float) -> void:
@@ -6348,27 +6387,49 @@ func _update_fuse(delta: float) -> void:
 	var e := _fuse_show * _fuse_show * (3.0 - 2.0 * _fuse_show)
 	var drop := 1.0 - e
 	var k := clampf(fuse_left, 0.0, 1.0) if on else 1.0
+	var seconds := fuse_left * fuse_seconds
+	var heat_all := clampf((4.0 - seconds) / 4.0, 0.0, 1.0) if on else 0.0
 	for i: int in range(FUSE_SEGS):
 		var t0 := float(i) / FUSE_SEGS
 		var t1 := float(i + 1) / FUSE_SEGS
-		var seg := _fuse_segs[i]
-		seg.visible = t0 < k
-		if not seg.visible:
+		# the cord still to burn, and behind the flame its burnt end: ember, ash, gone
+		var shown := t0 < k + FUSE_ASH
+		for kind: int in range(3):
+			var seg: MeshInstance3D = [_fuse_segs, _fuse_ink, _fuse_shadow][kind][i]
+			seg.visible = shown
+			if not shown:
+				continue
+			var extra: float = [0.0, 0.0025, 0.004][kind]
+			var nudge: Vector2 = [Vector2.ZERO, Vector2.ZERO, Vector2(3.0, 5.0)][kind]
+			# (overlapping a hair: no seams in the coil's tight turns)
+			var a := _fuse_point(maxf(t0 - 0.002, 0.0), drop, extra, nudge)
+			var b := _fuse_point(t1 + 0.002, drop, extra, nudge)
+			var along := b - a
+			var length := along.length()
+			if length < 0.00005:
+				seg.visible = false
+				continue
+			var up := along / length
+			var side := up.cross(camera.global_transform.basis.z).normalized()
+			var fwd := side.cross(up)
+			seg.global_transform = Transform3D(Basis(side, up * length, fwd), (a + b) * 0.5)
+		if not shown:
 			continue
-		var a := _fuse_point(t0, drop)
-		var b := _fuse_point(minf(t1, k), drop)
-		var along := b - a
-		var length := along.length()
-		if length < 0.0001:
-			seg.visible = false
-			continue
-		var up := along / length
-		var side := up.cross(camera.global_transform.basis.z).normalized()
-		var fwd := side.cross(up)
-		seg.global_transform = Transform3D(Basis(side, up * length, fwd), (a + b) * 0.5)
+		var m := _fuse_rope_mats[i] as StandardMaterial3D
+		var base: Color = ROPE_COLS[(i / 2) % 2]          # (pairs of two shades: the twist)
+		if t0 >= k:
+			# burnt: glowing right behind the flame, charred further back
+			var burnt := clampf((t0 - k) / FUSE_ASH, 0.0, 1.0)
+			var glow := EMBER.lerp(Color(0.5, 0.12, 0.04), clampf(burnt * 2.5, 0.0, 1.0))
+			m.albedo_color = glow.lerp(ASH, clampf(burnt * 1.6, 0.0, 1.0))
+			_fuse_ink[i].visible = burnt < 0.85
+		else:
+			# the cord near the flame heats up (and all of it, the last seconds)
+			var near := clampf(1.0 - (k - t1) / 0.05, 0.0, 1.0)
+			var hot_c := base.lerp(Color(0.85, 0.3, 0.1), near * 0.7 * (0.8 + 0.2 * sin(_time * 20.0 + i)))
+			m.albedo_color = hot_c.lerp(Color(0.75, 0.2, 0.08), heat_all * (0.4 + 0.3 * sin(_time * 12.0)))
 	# the burning end
 	var tip := _fuse_point(k, drop)
-	var seconds := fuse_left * 12.0
 	var hot := on and seconds <= 4.0
 	_fuse_spark.global_position = tip
 	_fuse_spark.visible = on
@@ -6383,10 +6444,6 @@ func _update_fuse(delta: float) -> void:
 		_fuse_pop = 1.0
 	_fuse_pop = move_toward(_fuse_pop, 0.0, delta * 3.5)
 	_fuse_num.visible = sec > 0
-	# the cord itself heats up as time runs out: it reddens toward the spark
-	var heat_all := clampf((4.0 - seconds) / 4.0, 0.0, 1.0) if on else 0.0
-	for i: int in range(_fuse_rope_mats.size()):
-		(_fuse_rope_mats[i] as StandardMaterial3D).albedo_color = (ROPE_COLS[i] as Color).lerp(Color(0.75, 0.2, 0.08), heat_all * (0.5 + 0.3 * sin(_time * 12.0)))
 	if sec > 0:
 		var level := float(5 - sec)        # 1 at "4" .. 4 at "1"
 		_fuse_num.text = str(sec)

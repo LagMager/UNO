@@ -1757,6 +1757,7 @@ func _update_fuse(delta: float) -> void:
 	if not _fuse_live():
 		duel.fuse_left = -1.0
 		return
+	duel.fuse_seconds = TURN_TIME
 	duel.fuse_left = clampf(_turn_left / TURN_TIME, 0.0, 1.0)
 	_turn_left -= delta
 	var sec := ceili(_turn_left)

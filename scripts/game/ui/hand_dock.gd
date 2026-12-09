@@ -250,7 +250,6 @@ func _apply_fan() -> void:
 		_push[card] = pushed
 		if _base_x.has(card):
 			card.position.x = float(_base_x[card]) + pushed
-		card.set_meta("front", i == top)
 		var u := 0.0 if count == 1 else float(i) / (count - 1) - 0.5
 		card.pivot_offset = Vector2(card.size.x * 0.5, card.size.y * 1.9)
 		var pulled := i == top and not card.disabled
@@ -280,26 +279,32 @@ func rest_xf(i: int) -> Transform2D:
 
 ## The card under the mouse, tested in each card's own (rotated) space against
 ## its resting shape, so a card rising under the cursor doesn't drop and flicker.
+## (9/12: with many cards "toca apuntar un poco más al lado"): each card answers only for the
+## strip of it you SEE, from its left edge to where the next one covers it (the last one: all
+## of it), as the cards are now (the hover's gap included). The gap opens around the card you
+## point at, so the mouse stays inside it: no flicker, no aiming beside a card.
 func _card_under_mouse() -> int:
 	var mouse := get_global_mouse_position()
 	var count := hand_row.get_child_count()
-	# keep the current one while the mouse is still over where it rests
-	if _hovered >= 0 and _hovered < count and _hit(hand_row.get_child(_hovered) as Control, mouse, LIFT + 6.0):
-		return _hovered
-	# (the one you point at comes forward: test it first)
-	if _hovered >= 0 and _hovered < count and _hit(hand_row.get_child(_hovered) as Control, mouse, 0.0):
-		return _hovered
 	for i: int in range(count - 1, -1, -1):  # last drawn = on top
-		if _hit(hand_row.get_child(i) as Control, mouse, 0.0):
+		var card := hand_row.get_child(i) as Control
+		var strip := card.size.x
+		if i < count - 1:
+			var next := hand_row.get_child(i + 1) as Control
+			strip = clampf(next.position.x - card.position.x, 6.0, card.size.x)
+		# the card you point at has risen: it still answers where it rested
+		var extra := LIFT + 6.0 if i == _hovered else 0.0
+		if _hit(card, mouse, extra, strip):
 			return i
 	return -1
 
 
-func _hit(card: Control, mouse: Vector2, extra_bottom: float) -> bool:
+func _hit(card: Control, mouse: Vector2, extra_bottom: float, width := -1.0) -> bool:
 	if card == null:
 		return false
 	var local := card.get_global_transform().affine_inverse() * mouse
-	return Rect2(Vector2.ZERO, card.size + Vector2(0, extra_bottom)).has_point(local)
+	var w := card.size.x if width < 0.0 else width
+	return Rect2(Vector2.ZERO, Vector2(w, card.size.y + extra_bottom)).has_point(local)
 
 
 ## The Wild was put back: the hand is usable again.
