@@ -72,8 +72,12 @@ var can_draw: Callable = Callable()
 var hovered_card: Callable = Callable()
 ## What he is about to do (under him) and what the card under your mouse would do (over your
 ## hand): every choice shows its price before you make it. And your streak, over your chips.
-var _intent_label: Label
-var _preview_label: Label
+var _intent_panel: PanelContainer
+var _intent_text: RichTextLabel
+var _intent_key := ""
+var _intent_pop := 0.0
+var _preview_panel: PanelContainer
+var _preview_text: RichTextLabel
 var _streak_label: Label
 var _streak_shown := 0
 var _streak_pop := 0.0
@@ -175,10 +179,16 @@ func _ready() -> void:
 	_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_chip_label)
-	_intent_label = _note_label(19, Color("#ff8a5c"))
-	_preview_label = _note_label(20, Color("#f1e3c2"))
+	# his omen: a scorched tag hanging under the life sign (dark, ember edge, his colors)
+	var omen := _note_panel(Color(0.085, 0.035, 0.03, 0.94), Color(0.72, 0.2, 0.08), "SU PRÓXIMA JUGADA", Color(0.95, 0.45, 0.2))
+	_intent_panel = omen[0]
+	_intent_text = omen[1]
+	# the price of a card: a slip of paper over the card under your mouse (your colors: paper, ink)
+	var slip := _note_panel(Color(0.93, 0.87, 0.74, 0.97), Color(0.08, 0.06, 0.05), "", Color.BLACK)
+	_preview_panel = slip[0]
+	_preview_text = slip[1]
 	_streak_label = _note_label(26, Color("#ffc46a"))
-	_streak_label.add_theme_font_override("font", RYE)
+	_streak_label.add_theme_font_override("font", preload("res://assets/fonts/IMFellEnglish-Regular.ttf"))
 	_charge_label = Label.new()
 	_charge_label.add_theme_font_override("font", FELL)
 	_charge_label.add_theme_font_size_override("font_size", 17)
@@ -1387,6 +1397,79 @@ func _rival_soul_hit(amount: int) -> void:
 	duel.tower_hit(amount)
 
 
+## A note panel: a flat card with a hard edge and an offset shadow (no rounded "app" look), an
+## optional small heading, and the lines (RichTextLabel: each line colored by its tone).
+func _note_panel(bg: Color, edge: Color, heading: String, heading_col: Color) -> Array:
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = edge
+	sb.set_border_width_all(3)
+	sb.set_corner_radius_all(0)
+	sb.shadow_color = Color(0, 0, 0, 0.55)
+	sb.shadow_size = 0
+	sb.shadow_offset = Vector2(5, 6)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 9
+	p.add_theme_stylebox_override("panel", sb)
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 2)
+	p.add_child(box)
+	if heading != "":
+		var h := Label.new()
+		h.text = heading
+		h.add_theme_font_override("font", preload("res://assets/fonts/IMFellEnglish-Regular.ttf"))
+		h.add_theme_font_size_override("font_size", 14)
+		h.add_theme_color_override("font_color", heading_col)
+		h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(h)
+		var rule := ColorRect.new()
+		rule.color = Color(heading_col, 0.5)
+		rule.custom_minimum_size = Vector2(0, 2)
+		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		box.add_child(rule)
+	var t := RichTextLabel.new()
+	t.bbcode_enabled = true
+	t.fit_content = true
+	t.autowrap_mode = TextServer.AUTOWRAP_OFF
+	t.scroll_active = false
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.add_theme_font_override("normal_font", preload("res://assets/fonts/IMFellEnglish-Regular.ttf"))
+	t.add_theme_font_size_override("normal_font_size", 21)
+	t.add_theme_constant_override("line_separation", 2)
+	box.add_child(t)
+	p.modulate.a = 0.0
+	add_child(p)
+	return [p, t]
+
+
+## Tone-tagged lines ("g:", "b:", "n:") as colored rows, each with its mark.
+func _tone_bbcode(lines: Array[String], dark_paper: bool) -> String:
+	var rows: Array[String] = []
+	for line: String in lines:
+		var tone := line.substr(0, 2)
+		var text := line.substr(2) if tone in ["g:", "b:", "n:"] else line
+		var col: String
+		var mark: String
+		match tone:
+			"g:":
+				col = "#9fe07a" if dark_paper else "#2c6a25"
+				mark = "+"
+			"b:":
+				col = "#ff6b4a" if dark_paper else "#a3201a"
+				mark = "!"
+			_:
+				col = "#f1e3c2" if dark_paper else "#2a1d16"
+				mark = "-"
+		rows.append("[color=%s][b]%s[/b]  %s[/color]" % [col, mark, text.replace("[", "[lb]")])
+	return "
+".join(rows)
+
+
 func _note_label(font_size: int, col: Color) -> Label:
 	var l := Label.new()
 	l.add_theme_font_override("font", FELL)
@@ -1414,23 +1497,44 @@ func _update_notes(delta: float) -> void:
 			preview = _enc.preview_play(_enc.player_hand[i])
 		elif _deck_hover:
 			preview = _enc.preview_draw()
-	_intent_label.text = "
+	# his omen: hangs under the life sign, swings, and jolts when what he is up to changes
+	var ikey := "
 ".join(intent)
+	if ikey != _intent_key:
+		_intent_key = ikey
+		if ikey != "":
+			_intent_text.text = _tone_bbcode(intent, true)
+			_intent_pop = 1.0
+			_intent_panel.reset_size()
+	_intent_pop = move_toward(_intent_pop, 0.0, delta * 2.5)
+	_intent_panel.modulate.a = move_toward(_intent_panel.modulate.a, 1.0 if ikey != "" else 0.0, delta * 6.0)
+	_intent_panel.pivot_offset = Vector2(_intent_panel.size.x * 0.5, 0.0)
+	_intent_panel.rotation = sin(_time * 1.3) * 0.012 + sin(_intent_pop * 14.0) * 0.07 * _intent_pop
+	_intent_panel.scale = Vector2.ONE * (1.0 + 0.12 * _intent_pop)
+	_intent_panel.position = Vector2(size.x * 0.035, size.y * 0.285)
+	# the slip: over the card under your mouse, popping up as you move from card to card
 	var key := "
 ".join(preview)
 	if key != _preview_key:
 		_preview_key = key
 		if key != "":
-			_preview_label.text = key
-			_preview_label.scale = Vector2.ONE * 1.08
-	_intent_label.modulate.a = move_toward(_intent_label.modulate.a, 1.0 if not intent.is_empty() else 0.0, delta * 5.0)
-	_preview_label.modulate.a = move_toward(_preview_label.modulate.a, 1.0 if key != "" else 0.0, delta * 8.0)
-	_preview_label.scale = _preview_label.scale.lerp(Vector2.ONE, 1.0 - exp(-delta * 14.0))
-	_intent_label.reset_size()
-	_intent_label.position = Vector2(size.x * 0.5 - _intent_label.size.x * 0.5, size.y * 0.06 + sin(_time * 2.0) * 2.0)
-	_preview_label.reset_size()
-	_preview_label.pivot_offset = _preview_label.size * 0.5
-	_preview_label.position = Vector2(size.x * 0.5 - _preview_label.size.x * 0.5, size.y * 0.56 - _preview_label.size.y)
+			_preview_text.text = _tone_bbcode(preview, false)
+			_preview_panel.reset_size()
+			_preview_panel.scale = Vector2.ONE * 0.85
+	_preview_panel.modulate.a = move_toward(_preview_panel.modulate.a, 1.0 if key != "" else 0.0, delta * 12.0)
+	_preview_panel.scale = _preview_panel.scale.lerp(Vector2.ONE, 1.0 - exp(-delta * 18.0))
+	var anchor := Vector2(size.x * 0.5, size.y * 0.72)
+	var hi: int = int(hovered_card.call()) if hovered_card.is_valid() else -1
+	if hi >= 0 and hand_row != null and hi < hand_row.get_child_count():
+		var r := (hand_row.get_child(hi) as Control).get_global_rect()
+		anchor = Vector2(r.get_center().x, r.position.y - 40.0)
+	elif _deck_hover:
+		anchor = duel.deck_screen_pos() - Vector2(0, 70)
+	var ps := _preview_panel.size
+	_preview_panel.pivot_offset = Vector2(ps.x * 0.5, ps.y)
+	var want := Vector2(clampf(anchor.x - ps.x * 0.5, 12.0, size.x - ps.x - 12.0), maxf(anchor.y - ps.y, 12.0))
+	_preview_panel.position = want if _preview_panel.modulate.a < 0.05 else _preview_panel.position.lerp(want, 1.0 - exp(-delta * 20.0))
+	_preview_panel.rotation = -0.02
 	# the streak: it pops each time it grows, and drops away when you draw
 	var st: int = _enc.streak if _enc != null else 0
 	if st != _streak_shown and not _animating:

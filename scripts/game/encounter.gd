@@ -616,20 +616,21 @@ func steal_target(playing: Card = null) -> Card:
 	return best
 
 
-## What he is about to do, said plainly before you choose (lines, most pressing first).
+## What he is about to do, said plainly before you choose (lines, most pressing first). Every
+## line here and in the previews starts with its tone: "g:" good for you, "b:" bad, "n:" neither.
 func rival_intent() -> Array[String]:
 	var out: Array[String] = []
 	if phase != PHASE_PLAYER:
 		return out
 	if rushing(completed_rounds + 1) and has_power("conjure_wild"):
-		out.append("Se cansó de jugar: cada ronda saca un +4 de la nada")
+		out.append("b:Se cansó de jugar: cada ronda saca un +4 de la nada")
 	elif rounds_to_rush() > 0 and rounds_to_rush() <= 3:
-		out.append("En %d %s se cansa de jugar" % [rounds_to_rush(), "ronda" if rounds_to_rush() == 1 else "rondas"])
+		out.append("b:En %d %s se cansa de jugar" % [rounds_to_rush(), "ronda" if rounds_to_rush() == 1 else "rondas"])
 	var target := steal_target()
 	if target != null:
-		out.append("Esta ronda te roba tu %s" % card_label(target))
+		out.append("b:Esta ronda te roba tu %s" % card_label(target))
 	if enemy_hand.size() == 1:
-		out.append("Le queda una carta")
+		out.append("n:Le queda una carta")
 	return out
 
 
@@ -647,40 +648,40 @@ func preview_play(card: Card) -> Array[String]:
 		var line := "Come %d: le quitas %d %s" % [card.draw_penalty, hurt, "alma" if hurt == 1 else "almas"]
 		if bonus > 0:
 			line += " (racha +%d)" % bonus
-		out.append(line)
+		out.append("g:" + line)
 		if profile.get("pot_bets", false):
-			out.append("El bote es tuyo: %d fichas" % (pot_total() + 2))
+			out.append("g:El bote es tuyo: %d fichas" % (pot_total() + 2))
 	elif profile.get("pot_bets", false):
-		out.append("Una ficha al bote (queda en %d)" % (pot_total() + 2))
+		out.append("n:Una ficha al bote (queda en %d)" % (pot_total() + 2))
 	if card.skips_next_uno:
-		out.append("Le quitas su turno")
+		out.append("g:Le quitas su turno")
 	if card.extra_actions > 0:
-		out.append("Juegas otra vez")
+		out.append("g:Juegas otra vez")
 	if player_hand.size() == 2:
-		out.append("Te queda una: ¡canta UNO!")
+		out.append("n:Te queda una: ¡canta UNO!")
 	elif player_hand.size() == 1:
-		out.append("¡Golpe total!")
+		out.append("g:¡Golpe total!")
 	if steal_target() == card:
-		out.append("Se la salvas de su robo")
+		out.append("g:Se la salvas de su robo")
 	# his answer (nothing he does is a mystery at his own table: he only cheats)
 	if card.skips_next_uno or card.extra_actions > 0:
 		return out
 	if rushing(completed_rounds + 1) and has_power("conjure_wild"):
-		out.append("Responde con un +4 de la nada: -%d" % (4 + int(profile.get("penalty_bonus", 0))))
+		out.append("b:Responde con un +4 de la nada: -%d" % (4 + int(profile.get("penalty_bonus", 0))))
 		return out
 	if card.is_wild():
-		out.append("Tú eliges el color")
+		out.append("n:Tú eliges el color")
 		return out
 	var color := card.color
 	var answer := EnemyAI.choose_card(enemy_hand, func(c: Card) -> bool: return CardSystem.can_play_card(c, card, color), profile["prioritize_actions"])
 	if answer == -1:
 		if has_power("conjure_wild"):
 			var four := Card.new(Card.CardColor.WILD, Card.Kind.WILD_DRAW_FOUR if has_power("conjure_four") else Card.Kind.WILD)
-			out.append("No tiene respuesta: saca un %s de la nada%s" % [card_label(four), (": -%d" % penalty_cost(four)) if four.draw_penalty > 0 else ""])
+			out.append("b:No tiene respuesta: saca un %s de la nada%s" % [card_label(four), (": -%d" % penalty_cost(four)) if four.draw_penalty > 0 else ""])
 		else:
-			out.append("No tiene respuesta: roba")
+			out.append("g:No tiene respuesta: roba")
 	elif enemy_hand[answer].draw_penalty > 0:
-		out.append("Te responde con un %s: -%d" % [card_label(enemy_hand[answer]), penalty_cost(enemy_hand[answer])])
+		out.append("b:Te responde con un %s: -%d" % [card_label(enemy_hand[answer]), penalty_cost(enemy_hand[answer])])
 	return out
 
 
@@ -689,9 +690,9 @@ func preview_draw() -> Array[String]:
 	var out: Array[String] = []
 	if phase != PHASE_PLAYER:
 		return out
-	out.append("Robas y pasas")
+	out.append("n:Robas y pasas")
 	if streak > 1:
-		out.append("Pierdes tu racha de %d" % streak)
+		out.append("b:Pierdes tu racha de %d" % streak)
 	return out
 
 
