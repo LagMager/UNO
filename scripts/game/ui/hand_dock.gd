@@ -35,14 +35,22 @@ const GATHERED_SEPARATION := -70.0   # (was -84: the fan closed so tight you cou
 const SPREAD_SEPARATION := -60.0
 const FAN_ANGLE := 0.42
 const LIFT := 36.0
+## The fan never gets wider than this (9/12: with many cards "se expande hasta el infinito"):
+## the more cards, the more they overlap; the one under the mouse opens a gap and comes forward.
+const MAX_FAN_WIDTH := 560.0
+## How much of a card shows beside the one you point at (a share of its width).
+const HOVER_OPEN := 0.62
 var _hovered := -1
+## Each card's place as the row lays it out, and how far it is pushed aside now (the hover's gap).
+var _base_x := {}
+var _push := {}
 var _time := 0.0
 
 
 func _ready() -> void:
 	hand_scroll.resized.connect(update_hand_width)
 	hand_scroll.clip_contents = false
-	hand_row.sort_children.connect(_apply_fan)
+	hand_row.sort_children.connect(_on_sorted)
 	hand_row.add_theme_constant_override("separation", int(GATHERED_SEPARATION))
 	restart_button.pressed.connect(func() -> void: restart_requested.emit())
 	deck_button.pressed.connect(func() -> void: deck_requested.emit())
@@ -189,11 +197,29 @@ func _process(delta: float) -> void:
 		var zone := hand_row.get_global_rect().grow(28)
 		over = zone.has_point(get_global_mouse_position())
 	var target := 1.0 if over and not locked and pending_wild_index < 0 else 0.0
-	var previous := spread
 	spread = move_toward(spread, target, delta * 5.0)
-	if not is_equal_approx(previous, spread):
-		var eased := spread * spread * (3.0 - 2.0 * spread)
-		hand_row.add_theme_constant_override("separation", int(lerpf(GATHERED_SEPARATION, SPREAD_SEPARATION, eased)))
+	var sep := _separation()
+	if hand_row.get_theme_constant("separation") != sep:
+		hand_row.add_theme_constant_override("separation", sep)
+	_apply_fan()
+
+
+## The gap between cards: the fan's own (gathered / opened), but never so wide the whole hand
+## passes MAX_FAN_WIDTH.
+func _separation() -> int:
+	var eased := spread * spread * (3.0 - 2.0 * spread)
+	var want := lerpf(GATHERED_SEPARATION, SPREAD_SEPARATION, eased)
+	var count := hand_row.get_child_count()
+	if count > 1:
+		var w := (hand_row.get_child(0) as Control).size.x
+		want = minf(want, (MAX_FAN_WIDTH - w) / (count - 1) - w)
+	return int(want)
+
+
+func _on_sorted() -> void:
+	_base_x.clear()
+	for c in hand_row.get_children():
+		_base_x[c] = (c as Control).position.x
 	_apply_fan()
 
 
@@ -206,10 +232,25 @@ func _apply_fan() -> void:
 	if not locked and pending_wild_index < 0:
 		top = _card_under_mouse()
 	_hovered = top
+	# the card you point at: its neighbours slide apart so you see it whole (only when tight)
+	var step := 0.0
+	var gap := 0.0
+	if count > 1:
+		var w0 := (hand_row.get_child(0) as Control).size.x
+		step = w0 + hand_row.get_theme_constant("separation")
+		gap = maxf(w0 * HOVER_OPEN - step, 0.0)
 	for i: int in range(count):
 		var card := hand_row.get_child(i) as Button
 		if card == null:
 			continue
+		var want_push := 0.0
+		if top >= 0 and i != top:
+			want_push = gap * (0.65 if i > top else -0.35)
+		var pushed: float = lerpf(float(_push.get(card, 0.0)), want_push, 0.3)
+		_push[card] = pushed
+		if _base_x.has(card):
+			card.position.x = float(_base_x[card]) + pushed
+		card.set_meta("front", i == top)
 		var u := 0.0 if count == 1 else float(i) / (count - 1) - 0.5
 		card.pivot_offset = Vector2(card.size.x * 0.5, card.size.y * 1.9)
 		var pulled := i == top and not card.disabled
@@ -232,7 +273,8 @@ func rest_xf(i: int) -> Transform2D:
 	var eased := spread * spread * (3.0 - 2.0 * spread)
 	var rot := u * FAN_ANGLE * (1.0 + 0.3 * eased)
 	var piv := Vector2(card.size.x * 0.5, card.size.y * 1.9)
-	var local := Transform2D(rot, Vector2(card.position.x, 0.0) + piv) * Transform2D(0.0, -piv)
+	var bx: float = _base_x.get(card, card.position.x)
+	var local := Transform2D(rot, Vector2(bx, 0.0) + piv) * Transform2D(0.0, -piv)
 	return hand_row.get_global_transform() * local
 
 
@@ -243,6 +285,9 @@ func _card_under_mouse() -> int:
 	var count := hand_row.get_child_count()
 	# keep the current one while the mouse is still over where it rests
 	if _hovered >= 0 and _hovered < count and _hit(hand_row.get_child(_hovered) as Control, mouse, LIFT + 6.0):
+		return _hovered
+	# (the one you point at comes forward: test it first)
+	if _hovered >= 0 and _hovered < count and _hit(hand_row.get_child(_hovered) as Control, mouse, 0.0):
 		return _hovered
 	for i: int in range(count - 1, -1, -1):  # last drawn = on top
 		if _hit(hand_row.get_child(i) as Control, mouse, 0.0):

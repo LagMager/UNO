@@ -2890,6 +2890,8 @@ func update_player_hand(buttons: Array, grip_l: Vector2, grip_r: Vector2) -> voi
 		seen[id] = true
 		var xf := to_local * b.get_global_transform()
 		var depth := HAND_DEPTH + i * 0.0015
+		if b.get_meta("front", false):
+			depth = HAND_DEPTH - 0.006           # the card you point at: in front of the others
 		var tl := camera.project_position(_to_vp(xf * Vector2.ZERO), depth)
 		var tr := camera.project_position(_to_vp(xf * Vector2(b.size.x, 0)), depth)
 		var bl := camera.project_position(_to_vp(xf * Vector2(0, b.size.y)), depth)
