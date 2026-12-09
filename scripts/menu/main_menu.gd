@@ -1,170 +1,361 @@
 class_name MainMenu
 extends Control
 
-## The main menu is a room, not a set of windows. You stand in a dark plank room under one
-## swinging oil lamp; your head follows the mouse, and whatever you look at draws the eye in
-## (the camera leans toward it and focuses on it). Nothing looks like a button.
-## - The options are burnt into the wall in front of you; the lamp swings to the one you look
-##   at and it smoulders. Click it.
-## - Settings: you turn to the corner on the left, a candle on a small table. The whiskey
-##   bottle is the volume (look at it and drag the liquor up or down; the glass has marks);
-##   the window is the screen (click: shutters open = full screen, shut = a window; its state
-##   is burnt under it). Esc or right click turns you back.
-## - Play: you turn to the door on the right; moonlight leaks round it. You walk, push it open
-##   on the night outside, and step out.
-## - Quit: the lamp's flame is blown out (it bends, dies, smokes), then the game closes.
-## The props are simple shapes for now (to be swapped for Tripo models).
+## The main menu is the porch of the Cantina, at the rim of Dante's Hell (InfernoRim). It is
+## cozy out here: a lantern, lit windows, ash coming down slow as snow. The Forastero stands
+## by the post and smokes. The options are planks nailed to a signpost (Quit is the skull that
+## hangs from it), and each one sends him somewhere:
+## - New Game: he walks in, cigar in hand; the camera follows at his back and stops
+##   at the door. Inside, the Devil at the table lifts his head, his eyes light, and the doors
+##   slam shut in your face. Then the run starts.
+## - Load Game: on the crate, his revolver and a round for each saved run (an empty case for an
+##   empty slot). Point at a round: a note beside it says where that run is. Click: loaded.
+## - Settings: the phonograph (drag on it for the volume: the horn throws rings as loud as it
+##   plays) and a card (face up, full screen). A note beside each says what it does.
+## - Quit: he walks off along the cliff into the dark, smoking, as the lanterns die.
+## Esc or right click goes back.
 
 ## slot: the save slot the new run goes to (-1: the first empty one).
 signal play_requested(slot: int)
-## A saved run picked in the drawer (SaveGame slot): same walk out through the door.
+## A saved run picked from the posters (SaveGame slot).
 signal continue_requested(slot: int)
 signal debug_requested
 
-const FONT := preload("res://assets/fonts/SpecialElite-Regular.ttf")
-const WOOD_TEX := preload("res://assets/textures/wood_grain.png")
+const TITLE := "UNTITLED"          # (the game has no name yet)
+## the menu's display face (title, signpost): Pirata One, a blackletter for a sign over the pit
+## (Rye read as a cartoon western). The name RYE stays so every use follows.
+const RYE := preload("res://assets/fonts/PirataOne-Regular.ttf")
+const FELL := preload("res://assets/fonts/IMFellEnglish-Italic.ttf")
+const TYPE := preload("res://assets/fonts/SpecialElite-Regular.ttf")
+const HAND := preload("res://assets/fonts/PatrickHand-Regular.ttf")    # chalk and pencil (OFL)
+const PAPER := Color(0.91, 0.85, 0.71)
+const PEN := Color(0.12, 0.07, 0.04)
 const WALL_TEX := preload("res://assets/textures/menu/wall_planks.png")
-const NIGHT_TEX := preload("res://assets/textures/menu/night_road.png")
-const OUTLINE := preload("res://resources/shaders/outline.gdshader")
-const PROPS := {
-	"table": preload("res://assets/models/menu/mn_table.glb"),
-	"candle": preload("res://assets/models/menu/mn_candle.glb"),
-	"chair": preload("res://assets/models/menu/mn_chair.glb"),
-	"bottle": preload("res://assets/models/menu/mn_bottle.glb"),
-	"window": preload("res://assets/models/menu/mn_window.glb"),
-	"door": preload("res://assets/models/menu/mn_door.glb"),
-	"streetlamp": preload("res://assets/models/menu/mn_streetlamp.glb"),
+const PLANKS := preload("res://assets/textures/menu/ph_brown_planks_05.jpg")
+const WOOD_TEX := preload("res://assets/textures/wood_grain.png")
+const UM := "res://assets/models/menu/umbral/"
+const CANTINA_SCALE := 0.8          # the Tripo building at 80 %: its door is 2.1 m tall
+const PLANKS_TEX := preload("res://assets/textures/menu/umbral/um_planks.jpg")
+const CARD_FACE := preload("res://assets/cards/faces/wild.png")
+const CARD_BACK := preload("res://assets/cards/faces/back.png")
+const PH := "res://assets/models/menu/ph/"
+const MUSIC := preload("res://assets/audio/menu/menu_porch_lofi.wav")   # (the old synth loop, unused: the menu song is MusicDirector.MENU)
+const DRONE := preload("res://assets/audio/menu/menu_cantina_drone.wav")
+const SFX := {
+	"door": preload("res://assets/audio/menu/menu_batwing.wav"),
+	"step": preload("res://assets/audio/menu/menu_step.wav"),
+	"crank": preload("res://assets/audio/menu/menu_crank.wav"),
+	"sting": preload("res://assets/audio/menu/menu_sting.wav"),
+	"whoosh": preload("res://assets/audio/menu/menu_whoosh.wav"),
+	"impact": preload("res://assets/audio/menu/menu_impact.wav"),
+	"scratch": preload("res://assets/audio/menu/menu_scratch.wav"),
+	"rip": preload("res://assets/audio/menu/menu_rip.wav"),
+	"cock": preload("res://assets/audio/menu/menu_cock.wav"),
+	"knock": preload("res://assets/audio/menu/menu_knock.wav"),
+	"slam": preload("res://assets/audio/menu/menu_slam.wav"),
+	"shot": preload("res://assets/sfx/gunshot.wav"),
+	"spin": preload("res://assets/audio/menu/menu_spin.wav"),
 }
 const SETTINGS_PATH := "user://settings.cfg"
 const SettingsScript = preload("res://scripts/menu/settings_panel.gd")
-const PIXEL_SHRINK := 3
-const PIVOT := Vector3(-0.4, 3.3, 1.7)       # where the lamp's chain hangs from
-const CHAIN := 1.25
-const DIM := Color(0.42, 0.38, 0.33, 1)
-const CHAR := Color(0.36, 0.22, 0.14, 1)     # burnt words at rest: dark, but readable
-const SMOULDER := Color(1.0, 0.45, 0.15, 1)
-const ASHEN := Color(0.23, 0.215, 0.2, 1)    # a word you can't pick: cold ash, as dark as the rest
-const ROOM_W := 3.0      # half width of the room (smaller: it was a hall, it felt empty)
-const TABLE_AT := Vector3(-ROOM_W + 0.6, 0, 2.6)
-const CHIPS_AT := TABLE_AT + Vector3(0.2, 0.83, 0.12)      # the stack of chips (volume): near edge, on the right
-const CARD_AT := TABLE_AT + Vector3(-0.17, 0.834, -0.1)   # the card (screen mode): back, to the left
-const CARD_FACE := preload("res://assets/cards/faces/wild.png")
-const CARD_BACK := preload("res://assets/cards/faces/back.png")
-const CHIP_COUNT := 10
-const CHIP_H := 0.016
-const WINDOW_AT := Vector3(-ROOM_W + 0.02, 1.95, 1.7)
-const DOOR_AT := Vector3(ROOM_W, 0, 2.4)
-# where you stand and look, for each place you turn to
-const VIEW_FRONT := [Vector3(0.4, 1.6, 5.2), Vector3(0.2, 1.45, 0.0)]
-const VIEW_CORNER := [Vector3(-2.0, 1.5, 3.7), Vector3(-ROOM_W + 0.55, 0.85, 2.55)]
-const VIEW_DOOR := [Vector3(0.6, 1.6, 4.0), Vector3(ROOM_W, 1.3, 2.4)]
+const ForasteroScript = preload("res://scripts/menu/forastero.gd")
+const RimScript = preload("res://scripts/menu/inferno_rim.gd")
+const BackdropScript = preload("res://scripts/menu/backdrop_layers.gd")
+const PIXEL_SHRINK := 2
+const PORCH_Y := 0.664               # the top of the porch deck (the model's)
+const DOOR_X := -1.4
+const INTERIOR := 2                 # render layer of the inside of the Cantina
+const CREAM := Color(0.9, 0.8, 0.6)
+const FOG := Color("#0c0b11")
+const OUTLINE := preload("res://resources/shaders/outline.gdshader")
+const OUTLINE_PX := preload("res://resources/shaders/outline_px.gdshader")
+const MAN_INK_PX := 2.0               # the Forastero's ink line, in pixels of the 3D (half-res) render
+const PIT_SOUND := preload("res://assets/audio/menu/menu_pit.wav")
+const USE_SYNTH_MUSIC := false     # (the menu song is played by MusicDirector, with fades)
+const SFX_ON := true                 # (back on, 7/12/2026: the user asked for the sounds back)
+const EMBER := Color(1.0, 0.45, 0.15)
+const ASH := Color(0.36, 0.33, 0.3)
+const INK := Color(0.14, 0.09, 0.05)
+const INK_RED := Color(0.55, 0.08, 0.03)
+# where he stands, where the camera looks from
+const POST_SPOT := Vector3(2.12, 0.0, 2.3)     # on the ground, his back to the porch's corner post
+const POST_YAW := 0.29
+const PHONO_AT := Vector3(-0.25, PORCH_Y, 0.5)      # the side table under the phonograph
+const CRATE_AT := Vector3(1.95, PORCH_Y, 0.45)       # the crate with his revolver and the rounds
+const CRATE_TOP := CRATE_AT + Vector3(0, 0.5, 0)
+const ROUND_SCALE := 1.8                             # the rounds, a little larger than life
+const GUN_SCALE := 0.85                              # his revolver, behind the rounds (small enough to leave them clear)
+const SPIN_CLICKS := [0.0, 0.045, 0.097, 0.158, 0.228, 0.309, 0.404, 0.514, 0.641, 0.788, 0.958]   # menu_spin.wav
+const CHAMBER := Vector3(0.019, 0.0, 0.0)            # a chamber, from the cylinder's axis (the gun's own space)
+const SIGN_AT := Vector3(3.3, 0.0, 4.3)       # right of him, under the title in the low porch view, on solid
+                                              # ground (the lip of the bluff runs at about x = 3.9)
+const SIGN_SCALE := 0.85
+const EDGE_LANTERNS := [Vector3(3.8, 0.4, 1.1), Vector3(4.0, -0.3, 5.2)]   # (x, yaw, z) on the lip
+const SKULL_AT := Vector3(-0.045, 0.82, 0.09)     # the skull on the signpost (its face), in the sign's space
+const QUIT_WORD_AT := Vector3(-0.36, 0.81, 0.11)   # on the last plank (its middle), left of the skull
+const CHAIR_SPOT := Vector3(DOOR_X, PORCH_Y, -4.35)
+const TABLE_AT := Vector3(DOOR_X, PORCH_Y, -5.4)
+const TABLE_H := 0.9
+const DEVIL_SCALE := 1.26            # the model is 1.9 m: 2.4 m standing, a head over the Forastero
+const DEVIL_SEAT := 0.6
+const DEVIL_BACK := 1.02             # his chair, behind the table
+const DEVIL_FACE := Vector3(0.0, 0.04, 0.055)     # his face, from his head bone, in the rig's space
+const GLARE_SHADER := preload("res://resources/shaders/face_glare.gdshader")
+const VIEWS := {
+	"porch": [Vector3(1.0, 0.22, 4.6), Vector3(5.8, 2.3, 1.6), 58.0],     # from his boots, looking up past him and the sign to the pit
+	"phono": [Vector3(2.9, 1.65, 2.55), Vector3(1.85, 1.45, 0.1), 40.0],
+}
+const SLOTS_SHOWN := 3
+const ROMAN := ["I", "II", "III"]
 
 var view: SubViewportContainer
 var _viewport: SubViewport
 var _world: Node3D
 var _camera: Camera3D
-var _lamp: Node3D
-var _spot: SpotLight3D
-var _glow: OmniLight3D
-var _bulb: MeshInstance3D
-var _bulb_mat: StandardMaterial3D
-var _smoke: GPUParticles3D
-var _title: Label3D
-var _targets: Array = []       # things you can look at and click: {kind, place, label, center, extent, hit, heat, action}
-var _hits: Control
-var _hint: Label
-var _time := 0.0
-var _swing := Vector2.ZERO
-var _swing_v := Vector2.ZERO
-var _aim := Vector3.ZERO
+var _env: Environment
+var _rim: InfernoRim
+var _layers: BackdropLayers
+var man: Forastero
+var _place := "porch"           # porch, phono, posters, held, gone
+var _busy := false              # he is doing something: nothing can be picked
+var _seq := 0                   # bumps when a sequence is cut short
+var _targets: Array = []        # {place, node, half, action, when, label, plank, edge, heat}
 var _hot := -1
-var _place := "front"
+var _time := 0.0
+var _gaze := Vector2.ZERO
 var _cam_pos := Vector3.ZERO
 var _cam_look := Vector3.ZERO
-var _gaze := Vector2.ZERO      # the mouse, -1..1 across the screen
-var _walk := -1.0
-var _blow := -1.0
+var _cam_fov := 55.0
+var _cam_goal: Array = []       # [pos, look, fov]
+var _cam_follow: Callable       # while set, the camera follows it (returns [pos, look, fov])
+var _cam_speed := 4.5
+## How the camera gets from one place to the next (F2 switches, to compare):
+## "orbit": it swings round the Forastero, who stays the pivot in the foreground;
+## "rail": it slides along a rail in front of the porch, like a diorama, the layers in parallax.
+var camera_mode := "rail"
+var _station := "porch"
+var _cam_vel := Vector3.ZERO
+var _look_vel := Vector3.ZERO
+var _fov_vel := 0.0
+var _oyaw := 0.0
+var _oyaw_v := 0.0
+var _odist := 4.5
+var _odist_v := 0.0
+var _oh := 0.5
+var _oh_v := 0.0
+const STIFF := 120.0                # the springs: quick, a hair past, back
+const DAMP := 15.0
+var _shake := 0.0
 var _volume := 0.8
+var _music_vol := 0.8
 var _fullscreen := false
-var _chips: Array[MeshInstance3D] = []
-var _chip_drop: Array[float] = []    # height each chip still has to fall
-var _card: Node3D
-var _card_flip := 0.0
-var _drag_acc := 0.0
-var _shutters: Array[Node3D] = []
-var _shutter_open := 0.0
-var _door: Node3D
-var _outside_light: SpotLight3D
-var _crack_mat: StandardMaterial3D
-var _cracks: Array[Node3D] = []
-var _lantern: OmniLight3D
-var _street_lights: Array[OmniLight3D] = []
-## Where the street lamps stand, from the door (x out along the road, z to either side).
-const STREET_LAMPS := [Vector3(2.4, 0, -1.4), Vector3(7.5, 0, 1.4), Vector3(13.0, 0, -1.4),
-	Vector3(19.0, 0, 1.4), Vector3(26.0, 0, -1.4), Vector3(34.0, 0, 1.4)]
-var _far_fire: OmniLight3D
-var _dragging_chips := false
+var _saves: Array = []
+var _overwrite := false
+var _overwrite_slot := -1
+var _load_slot := -1
+# things in the scene that move
+var _lantern_light: OmniLight3D
+var _post_light: OmniLight3D
+var _edge_lights: Array[OmniLight3D] = []
+var _window_lights: Array[OmniLight3D] = []
+var _rocker: Node3D
+var _planks: Array[Node3D] = []
+var _plank_actions: Array = []
+var _plank_labels: Array[Label3D] = []
+var _leaves: Array[Node3D] = []    # the batwing doors' hinges
+var _door_open := 0.0
+var _door_v := 0.0
+var _door_push := 0.0              # how hard they are being pushed open (0: let go)
+var _crank: Node3D                  # (unused: kept for the tests)
+var _phono: Node3D
+var _card: Node3D                   # the card on the table: face up = full screen
+var _card_turn := 0.0
+var _card_label: Label3D
+var _static: AudioStreamPlayer
+var _static_gain := 0.0
+var _modal: PanelContainer         # (no longer built: the side note does it)
+var _tip: PanelContainer
+var _tip_title: Label
+var _hint_tag: PanelContainer
+var _tip_value: Label
+var _tip_how: Label
+var _dragging_vol := false
+var _vol_slider: HSlider
+var _music_slider: HSlider
+var _hover_ink: ShaderMaterial
+var _ink_mat: ShaderMaterial
+var _devil: Node3D
+var _lamp_flame: OmniLight3D
+var _cranking := 0.0
+var _plate_rows := {}              # "volume"/"music" -> Array of notch meshes; "screen" -> Label3D
+var _rounds: Array[Node3D] = []       # one per slot: a live round, or an empty case lying down
+var _round_marks: Array[Label3D] = []
+var _ledger: MenuLedger            # the Load Game and Settings pages, over the dimmed scene
+
+var _round_lift := -1                  # the round taken up to load
+var _gun: Node3D
+var _gun_home := Transform3D()
+var _gun_spin := 0.0                  # the cylinder spinning: the gun rattles with each click
+var _drum: Node3D                       # its cylinder (a part of its own: it turns on the barrel's axis)
+var _cyl_angle := 0.0
+var _cyl_vel := 0.0
+var _title: Label
+var _title_sub: Label
+var _waves: CPUParticles3D             # the rings the horn throws, as loud as it plays
+var _wave_mat: StandardMaterial3D
+var _vol_bar: Array[ColorRect] = []
+var _tip_bar: HBoxContainer
+var _vol_step := -1
+var _phono_kick := 0.0
+var _phono_base := Vector3.ZERO
+var _skull_eyes: Array[MeshInstance3D] = []
+var _skull_light: OmniLight3D
+var _doors: Array[Node3D] = []         # the solid doors inside the batwings: they slam at the end
+var _doors_shut := 0.0
+var _door_slam := false               # the batwings slam shut (no swinging through)
+var _devil_eyes: Array[MeshInstance3D] = []
+var _devil_eye_light: OmniLight3D
+var _devil_glare := 0.0
+var _devil_glare_to := 0.0
+var _devil_look: LookAtModifier3D
+var _devil_live: DevilLive
+var _devil_shift := 6.0
+var _devil_look_to := 0.0
+var _spill: OmniLight3D
+var _lights_out := false              # Quit: the lanterns gutter and die
+var _dark := 0.0               # the night coming in through the open door
+var _lamp: Node3D
+var _lamp_spot: SpotLight3D
+var _lamp_glow: OmniLight3D
+var _lamp_kill := 0.0              # the lamp gutters when you come in
+var _devil_anim: AnimationPlayer
+var _devil_clip := "idle"
+var _music: AudioStreamPlayer
+var _pit: AudioStreamPlayer       # the roar and the wind from the pit
+var _drone: AudioStreamPlayer
+var _music_gain := 1.0
+var _drone_gain := 0.0
+var _music_to := 1.0
+var _drone_to := 0.0
+var _hits: Control
+var _hint: Label
+var _sub: Label
+var _fade: ColorRect
+var _fade_to := 0.0
+var _butt: Node3D
+var _still: TextureRect          # the shot we are leaving, dissolving away
+var _still_tw: Tween
+var _fade_rate := 0.45
+var _music_kick := 0.0
+var _lamp_kick := 0.0
+var _fidget_t := 3.0
+var _fidget_until := 0.0
+var _last_hot := -1
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_load_settings()
 	_build_view()
-	_build_room()
-	_build_lamp()
-	_build_corner()
-	_build_door()
-	_build_decor()
-	_hits = Control.new()
-	_hits.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hits.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_hits)
-	_build_targets()
-	_hint = Label.new()
-	_hint.add_theme_font_size_override("font_size", 14)
-	_hint.add_theme_color_override("font_color", Color(0.4, 0.36, 0.31, 0.8))
-	_hint.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint.offset_top = -40
-	_hint.offset_left = -200
-	_hint.offset_right = 200
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_hint)
-	var debug := Button.new()
-	debug.text = "debug"
-	debug.flat = true
-	debug.focus_mode = Control.FOCUS_NONE
-	debug.add_theme_font_size_override("font_size", 14)
-	debug.add_theme_color_override("font_color", DIM)
-	debug.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	debug.offset_left = -110
-	debug.offset_top = -46
-	debug.offset_right = -20
-	debug.offset_bottom = -14
-	debug.pressed.connect(func() -> void: debug_requested.emit())
-	add_child(debug)
-	_cam_pos = VIEW_FRONT[0]
-	_cam_look = VIEW_FRONT[1]
+	_build_overlay()
+	_build_cantina()
+	_build_porch_props()
+	_build_mist()
+	_build_settings_corner()
+	_build_rounds()
+	_build_signpost()
+	_build_interior()
+	_build_weather()
+	man = ForasteroScript.new()
+	_world.add_child(man)
+	man.steps = func() -> void: _sfx("step", -14.0, randf_range(0.85, 1.15))
+	_build_audio()
+	_ink_outline()
+	_build_ledger()
 	visibility_changed.connect(func() -> void:
-		_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED)
+		_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible else SubViewport.UPDATE_DISABLED
+		if not visible:
+			MusicDirector.stop(1.5)          # (out of the menu: the next scene starts in silence)
+			_music.stop()
+			_pit.stop()
+			_drone.stop())
+	open()
 
 
 func open() -> void:
 	visible = true
-	_place = "front"
-	_walk = -1.0
-	_blow = -1.0
+	_seq += 1
+	_busy = false
+	_place = "porch"
+	_overwrite = false
 	_hot = -1
-	if _door != null:
-		_door.rotation.y = 0.0
+	_cam_follow = Callable()
+	_fade_to = 0.0
+	_fade_rate = 0.45
+	_fade.color.a = 0.0
+	if _still != null:
+		_still.visible = false
+	_sub.text = ""
+	_door_open = 0.0
+	_door_v = 0.0
+	_door_push = 0.0
+	_lamp_kill = 0.0
+	_round_lift = -1
+	if not _choices.is_empty():
+		_hide_dialogs()
+	for r: Node3D in _rounds:
+		if r.get_parent() != _world:
+			r.reparent(_world, false)
+		r.visible = true
+		r.scale = Vector3.ONE * ROUND_SCALE
+	_gun_spin = 0.0
+	_cyl_vel = 0.0
+	_cyl_angle = 0.0
+	_sub.text = ""
+	_fill_rounds()
+	_doors_shut = 0.0
+	_door_slam = false
+	_lights_out = false
+	_dark = 0.0
+	_devil_glare = 0.0
+	_devil_glare_to = 0.0
+	_devil_look_to = 0.0
+	if _devil_live != null:
+		_devil_live.amused = 0.0
+	if _spill != null:
+		_spill.visible = true
+	if _butt != null:
+		_butt.queue_free()
+		_butt = null
+	if man != null:
+		man.visible = true
+		man.reset()                          # (he may be smoking or just standing)
+		man.place(POST_SPOT, POST_YAW)
+	_dragging_vol = false
+	if _ledger != null:
+		_ledger.visible = false
+		_ledger.is_open = false
+	_set_view("porch", true)
+	_music_to = 1.0
+	_drone_to = 0.0
+	_music_gain = 1.0
+	_drone_gain = 0.0
+	# the synthesized music stays off (the user finds it awful); the ambience is independent of it
+	if _music != null and is_inside_tree():
+		if USE_SYNTH_MUSIC:
+			_music.play()
+		# (no pit roar: the user found it noise; the menu has its own song, faded in)
+		MusicDirector.play(MusicDirector.MENU, 2.5)
+		_drone.stop()
+	_play_devil("sit_lean")
 
 
-## For tests: run a front option by index (0 Play, 1 Settings, 2 Quit).
+## For tests: run a plank by index (0 New Game, 1 Load Game, 2 Settings, 3 Quit).
 func choose(index: int) -> void:
-	(_targets[index]["action"] as Callable).call()
+	(_plank_actions[index] as Callable).call()
 
 
-# ------------------------------------------------------------------ the room
+# ------------------------------------------------------------------ the view
 func _build_view() -> void:
 	view = SubViewportContainer.new()
 	view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -174,6 +365,12 @@ func _build_view() -> void:
 	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dither := ShaderMaterial.new()
 	dither.shader = preload("res://resources/shaders/pixel_dither.gdshader")
+	# a light hand on the finish: fewer, softer dither steps (the menu read as noise)
+	dither.set_shader_parameter("black_crush", 0.0)
+	# (lighter still: the Forastero and the background read cleaner; the grit went to the sign)
+	dither.set_shader_parameter("dither_amount", 0.34)
+	dither.set_shader_parameter("levels", 22.0)
+	dither.set_shader_parameter("contrast", 1.06)
 	view.material = dither
 	add_child(view)
 	_viewport = SubViewport.new()
@@ -182,1322 +379,1238 @@ func _build_view() -> void:
 	view.add_child(_viewport)
 	_world = Node3D.new()
 	_viewport.add_child(_world)
-	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color("#020101")
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#3a3440")
-	env.ambient_light_energy = 0.14
-	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = true
-	env.glow_intensity = 0.5
-	env.volumetric_fog_enabled = true
-	env.volumetric_fog_density = 0.04
-	env.volumetric_fog_length = 7.0     # only the room: past the door the night stays clear
-	env.volumetric_fog_albedo = Color("#b9a68c")
-	env.volumetric_fog_anisotropy = 0.6
+	_rim = RimScript.new()
+	_world.add_child(_rim)
+	_rim.thunder = func() -> void: _sfx("sting", -20.0, 0.55)
+	_layers = BackdropScript.new()
+	_world.add_child(_layers)
+	var pv: Array = VIEWS["porch"]
+	_layers.build(pv[0], pv[1], pv[2], 16.0 / 9.0, Vector3(InfernoRim.CENTER.x, 0.0, InfernoRim.CENTER.y))
+	# (hidden: these flat cards were cut for the old, higher porch view; from down at his boots
+	# one showed as a black block over the sky. The rim's own ridges and the sky's vortex suffice)
+	_layers.visible = false
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky.sky_material = _rim.sky_material
+	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	_env.sky = sky
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_color = Color("#56618a")
+	_env.ambient_light_energy = 0.3      # (darker: night is falling over the pit)
+	_env.tonemap_exposure = 0.92
+	_env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.glow_enabled = true
+	_env.glow_intensity = 0.55
+	_env.glow_bloom = 0.04
+	_env.fog_enabled = true
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
+	_env.fog_light_color = FOG
+	_env.fog_density = 1.0
+	_env.fog_depth_begin = 14.0
+	_env.fog_depth_end = 110.0
+	_env.fog_depth_curve = 1.1
+	_env.fog_sky_affect = 0.0
+	_env.adjustment_enabled = true
+	_env.adjustment_saturation = 0.92
 	var we := WorldEnvironment.new()
-	we.environment = env
+	we.environment = _env
 	_world.add_child(we)
+	# dusk light from beyond the pit: it rims the crags, the posts, his hat
+	var dusk := DirectionalLight3D.new()
+	dusk.light_color = Color(0.7, 0.66, 0.78)        # a cold moon on the ground he stands on
+	dusk.light_energy = 0.24
+	dusk.shadow_enabled = true
+	dusk.directional_shadow_max_distance = 40.0
+	dusk.light_cull_mask = 1
+	_world.add_child(dusk)
+	dusk.look_at_from_position(Vector3.ZERO, Vector3(-0.15, -0.32, 1.0))
 	_camera = Camera3D.new()
-	_camera.fov = 56.0
+	_camera.fov = 55.0
+	_camera.far = 600.0
 	_world.add_child(_camera)
 	var film := ColorRect.new()
 	film.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	film.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fm := ShaderMaterial.new()
 	fm.shader = preload("res://resources/shaders/film_look.gdshader")
+	fm.set_shader_parameter("grain", 0.035)
+	fm.set_shader_parameter("vignette", 0.45)
 	film.material = fm
 	add_child(film)
 
 
-func _wood(tint: Color) -> StandardMaterial3D:
+# ------------------------------------------------------------------ helpers
+func _mat(tex: Texture2D, tint: Color, scale := 1.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.albedo_texture = WOOD_TEX
+	m.albedo_texture = tex
 	m.albedo_color = tint
 	m.uv1_triplanar = true
-	m.uv1_scale = Vector3(0.35, 0.35, 0.35)
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	m.uv1_scale = Vector3.ONE * scale
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	m.roughness = 1.0
 	return m
 
 
-func _flat(col: Color, unshaded := false) -> StandardMaterial3D:
+func _flat(col: Color, emit := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	if unshaded:
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.roughness = 1.0
+	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+	if emit > 0.0:
+		m.emission_enabled = true
+		m.emission = col
+		m.emission_energy_multiplier = emit
 	return m
 
 
-func _box(size: Vector3, at: Vector3, m: Material, parent: Node3D = null) -> MeshInstance3D:
+## Crisp textures on a model: nearest pixels (like the rest of the drawing) and anisotropic
+## filtering, so a wall seen at an angle in the low-resolution render doesn't smear.
+func _sharpen(root: Node) -> void:
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		for i: int in range(mi.mesh.get_surface_count()):
+			var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D
+			if mat != null:
+				mat = mat.duplicate() as BaseMaterial3D
+				mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS_ANISOTROPIC
+				mat.metallic = 0.0
+				# the Tripo paint is muddy up close: flat bands of light and a duller, darker
+				# texture, so the building reads by its shapes and its light, not its smears
+				mat.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+				mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+				mat.roughness = 1.0
+				mat.albedo_color = Color(0.66, 0.58, 0.52)
+				mat.normal_scale = 0.6
+				mi.set_surface_override_material(i, mat)
+
+
+func _box(size: Vector3, at: Vector3, m: Material, parent: Node3D = null, layer := 1) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var b := BoxMesh.new()
 	b.size = size
 	mi.mesh = b
 	mi.material_override = m
 	mi.position = at
+	mi.layers = layer
 	(parent if parent != null else _world).add_child(mi)
 	return mi
 
 
-func _cyl(r_top: float, r_bottom: float, h: float, at: Vector3, m: Material, parent: Node3D = null) -> MeshInstance3D:
+func _cyl(r_top: float, r_bottom: float, h: float, at: Vector3, m: Material, parent: Node3D = null, layer := 1) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = r_top
 	c.bottom_radius = r_bottom
 	c.height = h
+	c.radial_segments = 14
 	mi.mesh = c
 	mi.material_override = m
 	mi.position = at
+	mi.layers = layer
 	(parent if parent != null else _world).add_child(mi)
 	return mi
 
 
-func _build_room() -> void:
-	var front := _planks(Vector2(ROOM_W * 2, 6), Vector3(0, 2, 0), Vector3.ZERO)
-	# the left wall, with a hole for the window (its planks continue across the pieces)
-	var face_r := Vector3(0, PI * 0.5, 0)
-	var hz := Vector2(WINDOW_AT.z - 0.36, WINDOW_AT.z + 0.36)     # the hole, along the wall
-	var hy := Vector2(WINDOW_AT.y - 0.35, WINDOW_AT.y + 0.42)     # and up the wall
-	_planks(Vector2(7, hy.x + 1.0), Vector3(-ROOM_W, (hy.x - 1.0) * 0.5, 3), face_r)
-	_planks(Vector2(7, 5.0 - hy.y), Vector3(-ROOM_W, (hy.y + 5.0) * 0.5, 3), face_r)
-	_planks(Vector2(hz.x + 0.5, hy.y - hy.x), Vector3(-ROOM_W, (hy.x + hy.y) * 0.5, (hz.x - 0.5) * 0.5), face_r)
-	_planks(Vector2(6.5 - hz.y, hy.y - hy.x), Vector3(-ROOM_W, (hy.x + hy.y) * 0.5, (hz.y + 6.5) * 0.5), face_r)
-	# the right wall, with a gap for the door
-	_planks(Vector2(1.9, 6), Vector3(ROOM_W, 2, 0.85), Vector3(0, -PI * 0.5, 0))
-	_planks(Vector2(3.9, 6), Vector3(ROOM_W, 2, 4.85), Vector3(0, -PI * 0.5, 0))
-	_planks(Vector2(1.0, 3.7), Vector3(ROOM_W, 4.15, 2.4), Vector3(0, -PI * 0.5, 0))
-	var floor := _planks(Vector2(ROOM_W * 2, 7), Vector3(0, 0, 3), Vector3(-PI * 0.5, 0, 0))
-	(floor.material_override as StandardMaterial3D).albedo_color = Color(0.62, 0.52, 0.46)
-	front.name = "FrontWall"
-	var ceiling := _box(Vector3(ROOM_W * 2 + 0.4, 0.2, 7.4), Vector3(0, 4.2, 3), _wood(Color(0.12, 0.08, 0.05)))
-	ceiling.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-
-
-## A wall of planks: the Gemini plank texture, tiled about every 1.6 m.
-func _planks(size: Vector2, at: Vector3, rot: Vector3) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = size
-	mi.mesh = q
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = WALL_TEX
-	m.albedo_color = Color(0.95, 0.85, 0.78)
-	# mapped in world space, so walls cut in pieces (round the window) keep their planks lined up
-	m.uv1_triplanar = true
-	m.uv1_world_triplanar = true
-	m.uv1_scale = Vector3(1.0 / 1.6, 1.0 / 1.6, 1.0 / 1.6)
-	m.texture_repeat = true
-	m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	mi.material_override = m
-	mi.position = at
-	mi.rotation = rot
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
-	_world.add_child(mi)
-	return mi
-
-
-## A Tripo prop (its own texture, the game's toon shading); returns its root.
-func _prop(key: String, at: Vector3, rot_y: float, scale := Vector3.ONE, parent: Node3D = null) -> Node3D:
-	var root := (PROPS[key] as PackedScene).instantiate() as Node3D
-	(parent if parent != null else _world).add_child(root)
-	root.position = at
-	root.rotation.y = rot_y
-	root.scale = scale
-	for node in root.find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		for s: int in range(mi.mesh.get_surface_count()):
-			var src := mi.get_active_material(s) as BaseMaterial3D
-			if src == null:
-				continue
-			var m := StandardMaterial3D.new()
-			m.albedo_texture = src.albedo_texture
-			m.albedo_color = Color(0.95, 0.92, 0.9)
-			m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-			m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-			mi.set_surface_override_material(s, m)
-	return root
-
-func _build_lamp() -> void:
-	_lamp = Node3D.new()
-	_lamp.position = PIVOT
-	_world.add_child(_lamp)
-	var iron := _flat(Color(0.08, 0.07, 0.06))
-	_box(Vector3(0.02, CHAIN, 0.02), Vector3(0, -CHAIN * 0.5, 0), iron, _lamp)
-	_cyl(0.05, 0.22, 0.16, Vector3(0, -CHAIN - 0.05, 0), iron, _lamp)
-	_bulb = MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.06
-	sph.height = 0.12
-	_bulb.mesh = sph
-	_bulb_mat = _flat(Color(1.0, 0.78, 0.45), true)
-	_bulb.material_override = _bulb_mat
-	_bulb.position = Vector3(0, -CHAIN - 0.12, 0)
-	_lamp.add_child(_bulb)
-	_glow = OmniLight3D.new()
-	_glow.light_color = Color("#ffb066")
-	_glow.light_energy = 0.9
-	_glow.omni_range = 3.0
-	_glow.position = _bulb.position
-	_lamp.add_child(_glow)
-	_spot = SpotLight3D.new()
-	_spot.light_color = Color("#ffc285")
-	_spot.light_energy = 5.0
-	_spot.spot_range = 8.0
-	_spot.spot_angle = 30.0
-	_spot.spot_angle_attenuation = 1.4
-	_spot.shadow_enabled = true
-	_spot.light_volumetric_fog_energy = 2.5
-	_world.add_child(_spot)
-	# the smoke of a blown-out flame (only when quitting)
-	_smoke = GPUParticles3D.new()
-	_smoke.emitting = false
-	_smoke.one_shot = true
-	_smoke.amount = 14
-	_smoke.lifetime = 1.4
-	_smoke.explosiveness = 0.0
-	_smoke.position = _bulb.position
-	var pm := ParticleProcessMaterial.new()
-	pm.direction = Vector3.UP
-	pm.spread = 15.0
-	pm.initial_velocity_min = 0.08
-	pm.initial_velocity_max = 0.14
-	pm.gravity = Vector3(0.02, 0.04, -0.05)
-	pm.turbulence_enabled = true
-	pm.turbulence_noise_strength = 0.15
-	pm.scale_min = 0.4
-	pm.scale_max = 0.8
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(0.55, 0.53, 0.5, 0.28))
-	ramp.set_color(1, Color(0.4, 0.4, 0.42, 0.0))
-	var rt := GradientTexture1D.new()
-	rt.gradient = ramp
-	pm.color_ramp = rt
-	_smoke.process_material = pm
-	var quad := QuadMesh.new()
-	quad.size = Vector2(0.06, 0.06)
-	var qm := StandardMaterial3D.new()
-	qm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	qm.vertex_color_use_as_albedo = true
-	quad.material = qm
-	_smoke.draw_pass_1 = quad
-	_lamp.add_child(_smoke)
-
-
-## The settings corner: a small table with a candle, a stack of poker chips (the volume) and a
-## card (the screen: face up is full screen, face down a window). The window is just the night.
-func _build_corner() -> void:
-	# the table's top is 0.8 m up; it stands with its long side along the wall
-	_prop("table", TABLE_AT, PI * 0.5, Vector3(0.85, 1, 0.85))
-	_prop("chair", TABLE_AT + Vector3(0.95, 0, 0.55), -2.2)
-	_prop("bottle", TABLE_AT + Vector3(-0.12, 0.8, 0.32), 0.4)
-	# the chips: worn clay chips in muted colors; as many on the stack as the volume
-	var chip_cols := [Color(0.45, 0.1, 0.07), Color(0.75, 0.7, 0.6), Color(0.1, 0.09, 0.09)]
-	for k: int in range(CHIP_COUNT):
-		var m := _flat(chip_cols[k % 3])
-		var chip := _cyl(0.05, 0.05, CHIP_H * 0.9, Vector3.ZERO, m)
-		var edge := _cyl(0.051, 0.051, CHIP_H * 0.35, Vector3.ZERO, _flat(Color(0.85, 0.8, 0.7)), chip)
-		edge.position = Vector3.ZERO
-		_chips.append(chip)
-		_chip_drop.append(0.0)
-	_set_chips(false)
-	# the card, lying on the table on a pivot so it can turn over
-	_card = Node3D.new()
-	_card.position = CARD_AT
-	_card.rotation.y = 0.35
-	_world.add_child(_card)
-	for side: int in range(2):
-		var q := MeshInstance3D.new()
-		var qm := QuadMesh.new()
-		qm.size = Vector2(0.17, 0.2)
-		q.mesh = qm
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = CARD_FACE if side == 0 else CARD_BACK
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		q.material_override = m
-		q.rotation.x = -PI * 0.5 if side == 0 else PI * 0.5     # face looks up, back looks down
-		q.position = Vector3(0, 0.001 if side == 0 else -0.001, 0)
-		_card.add_child(q)
-	_card_flip = 0.0 if _fullscreen else 1.0
-	# a candle beside it: the corner's own small light
-	_prop("candle", TABLE_AT + Vector3(-0.2, 0.8, -0.4), 0.8)
-	# (the candle is an old cold stub: the room has one light, the lamp, and it follows your eyes)
-	# the window (the Tripo window, its glass gone but for a few shards), and outside it the
-	# painted night, with cold moonlight coming in
-	_prop("window", WINDOW_AT + Vector3(0.03, -0.52, 0), PI * 0.5)
-	var outside := MeshInstance3D.new()
-	var oq := QuadMesh.new()
-	oq.size = Vector2(5.2, 2.9)
-	outside.mesh = oq
-	var om := StandardMaterial3D.new()
-	om.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	om.albedo_texture = NIGHT_TEX
-	om.albedo_color = Color(0.55, 0.58, 0.68)
-	om.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	outside.material_override = om
-	outside.position = Vector3(-ROOM_W - 2.2, WINDOW_AT.y - 0.2, WINDOW_AT.z)
-	outside.rotation.y = PI * 0.5
-	_world.add_child(outside)
-	var moon_in := SpotLight3D.new()
-	moon_in.light_color = Color("#8fa6d0")
-	moon_in.light_energy = 1.6
-	moon_in.spot_range = 6.0
-	moon_in.spot_angle = 20.0
-	moon_in.shadow_enabled = true
-	moon_in.light_volumetric_fog_energy = 2.0
-	_world.add_child(moon_in)
-	moon_in.look_at_from_position(WINDOW_AT + Vector3(-1.5, 0.9, -0.3), TABLE_AT + Vector3(0.6, 0.4, 0.2))
-
-## The door out: moonlight leaks through its cracks; behind it, the night.
-func _build_door() -> void:
-	var frame := _wood(Color(0.2, 0.13, 0.08))
-	_box(Vector3(0.1, 2.3, 0.1), DOOR_AT + Vector3(-0.05, 1.15, -0.55), frame)
-	_box(Vector3(0.1, 2.3, 0.1), DOOR_AT + Vector3(-0.05, 1.15, 0.55), frame)
-	_box(Vector3(0.1, 0.1, 1.2), DOOR_AT + Vector3(-0.05, 2.3, 0), frame)
-	# outside: the painted moonlit road (Gemini), big and far, seen through the open door
-	var night := MeshInstance3D.new()
-	var nq := QuadMesh.new()
-	nq.size = Vector2(94, 52.4)
-	night.mesh = nq
-	var nm := StandardMaterial3D.new()
-	nm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	nm.albedo_texture = NIGHT_TEX
-	nm.albedo_color = Color(0.55, 0.58, 0.68)    # deeper night than the painting
-	nm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	night.material_override = nm
-	night.position = DOOR_AT + Vector3(44.0, 4.3, 0)     # far back now, its horizon still at eye height
-	night.rotation.y = -PI * 0.5
-	_world.add_child(night)
-	var dirt := StandardMaterial3D.new()
-	dirt.albedo_texture = preload("res://assets/textures/zones/rest_ground.png")
-	# lit like the painting (cold moonlit dirt), not by the room's lights: it runs on into it
-	dirt.albedo_color = Color(0.36, 0.4, 0.52)
-	dirt.uv1_triplanar = true
-	dirt.uv1_world_triplanar = true
-	dirt.uv1_scale = Vector3(0.4, 0.4, 0.4)
-	dirt.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	dirt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	_build_outside(dirt)
-	_outside_light = SpotLight3D.new()
-	_outside_light.light_color = Color("#9fb4dc")
-	_outside_light.light_energy = 0.0
-	_outside_light.spot_range = 9.0
-	_outside_light.spot_angle = 22.0
-	_outside_light.shadow_enabled = true
-	_outside_light.light_volumetric_fog_energy = 3.0
-	_world.add_child(_outside_light)
-	_outside_light.look_at_from_position(DOOR_AT + Vector3(3.0, 2.4, 0.3), Vector3(0.8, 0, 3.0))
-	_door = Node3D.new()
-	_door.position = DOOR_AT + Vector3(-0.08, 0, -0.5)
-	_world.add_child(_door)
-	# the Tripo door came out wide and low: squeezed to a doorway (1.05 m by 2.15 m)
-	# the door leaf only (its frame was cut off in Blender; the frame here stays put): 1 m by 2.1 m
-	_prop("door", Vector3(0, 0, 0.5), -PI * 0.5, Vector3(0.68, 1.066, 0.3), _door)
-	# moonlight through the cracks round the door
-	_crack_mat = _flat(Color(0.55, 0.65, 0.85), true)
-	_cracks.append(_box(Vector3(0.02, 0.02, 1.0), DOOR_AT + Vector3(-0.1, 0.02, 0), _crack_mat))
-	var leak := OmniLight3D.new()
-	leak.light_color = Color("#7f96c8")
-	leak.light_energy = 0.7
-	leak.omni_range = 1.4
-	leak.position = DOOR_AT + Vector3(-0.25, 0.1, 0)
-	_world.add_child(leak)
-	_cracks.append(leak)
-
-
-## Outside the door: uneven moonlit ground with the dirt road running out to meet the painted
-## one, stones, dry brush and two dead trees as silhouettes; behind the painting, a wide
-## backdrop in its own sky and ground colors so no edge ever shows.
-func _build_outside(dirt: StandardMaterial3D) -> void:
-	var noise := FastNoiseLite.new()
-	noise.seed = 77
-	noise.frequency = 0.35
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var nx := 120
-	var nz := 60
-	var len_x := 44.0
-	var len_z := 40.0
-	var heights := []
-	for i: int in range(nx + 1):
-		var row := []
-		for j: int in range(nz + 1):
-			var x := i * len_x / nx
-			var z := -len_z * 0.5 + j * len_z / nz
-			var road := 1.0 - smoothstep(0.55, 1.1, absf(z))
-			var h := (noise.get_noise_2d(x, z) * 0.35 + noise.get_noise_2d(x * 3.1, z * 3.1) * 0.08) * (1.0 - road * 0.85)
-			h *= smoothstep(0.0, 1.5, x)                # flat at the threshold
-			# the road: two ruts worn into it
-			h -= road * 0.04 * (1.0 - absf(absf(z) - 0.35) / 0.35) if absf(z) < 0.7 else 0.0
-			row.append(h)
-		heights.append(row)
-	for i: int in range(nx):
-		for j: int in range(nz):
-			var quad := []
-			for c: Vector2i in [Vector2i(i, j), Vector2i(i + 1, j), Vector2i(i + 1, j + 1), Vector2i(i, j + 1)]:
-				var x := c.x * len_x / nx
-				var z := -len_z * 0.5 + c.y * len_z / nz
-				quad.append(Vector3(x, heights[c.x][c.y], z))
-			for k: int in [0, 1, 2, 0, 2, 3]:
-				var v: Vector3 = quad[k]
-				var road := 1.0 - smoothstep(0.55, 1.1, absf(v.z))
-				# moonlit dirt; the road paler; hollows darker, bumps catch the light
-				var shade := 0.85 + v.y * 0.9
-				st.set_color(Color(0.55, 0.57, 0.66).lerp(Color(0.78, 0.76, 0.8), road * 0.8) * shade)
-				st.add_vertex(DOOR_AT + v)
-	var ground := MeshInstance3D.new()
-	ground.mesh = st.commit()
-	var m := dirt.duplicate() as StandardMaterial3D
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color.WHITE
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	ground.material_override = m
-	_world.add_child(ground)
-	# stones and dry brush along the way
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 31
-	var stone := _flat(Color(0.45, 0.45, 0.5))
-	var brush := _flat(Color(0.12, 0.1, 0.09))
-	for k: int in range(26):
-		var x := rng.randf_range(1.2, 12.0)
-		var z := rng.randf_range(1.0, 7.0) * (1.0 if rng.randf() < 0.5 else -1.0)
-		if rng.randf() < 0.5:
-			var s := _cyl(0.0, rng.randf_range(0.08, 0.22), rng.randf_range(0.06, 0.16), DOOR_AT + Vector3(x, 0.03, z), stone)
-			s.rotation.y = rng.randf() * TAU
-		else:
-			for b: int in range(5):
-				var stick := _box(Vector3(0.025, rng.randf_range(0.25, 0.55), 0.025), DOOR_AT + Vector3(x, 0.15, z), brush)
-				stick.rotation = Vector3(rng.randf_range(-0.6, 0.6), 0, rng.randf_range(-0.6, 0.6))
-	# two dead trees by the road, black against the sky
-	for spot: Vector3 in [Vector3(4.5, 0, -2.6), Vector3(8.5, 0, 3.2)]:
-		var tree := (preload("res://assets/models/zones/rest_point/rp_tree.glb") as PackedScene).instantiate() as Node3D
-		_world.add_child(tree)
-		tree.position = DOOR_AT + spot
-		tree.rotation.y = spot.x
-		tree.scale = Vector3.ONE * 0.8
-		for node in tree.find_children("*", "MeshInstance3D", true, false):
-			(node as MeshInstance3D).material_override = _flat(Color(0.14, 0.12, 0.12))
-	# street lamps (Tripo) along the road, their lanterns over it, fading off into the dark:
-	# each one a warm pool on the cold ground, and the row of them gives the road its depth
-	for k: int in range(STREET_LAMPS.size()):
-		var spot: Vector3 = STREET_LAMPS[k]
-		var lamp := _prop("streetlamp", DOOR_AT + spot, -PI * 0.5 if spot.z < 0.0 else PI * 0.5, Vector3.ONE * 3.2)
-		var hang := lamp.global_transform * Vector3(0.112, 0.85, 0)     # the lantern, in the model
-		var glow := _box(Vector3(0.06, 0.1, 0.06), hang + Vector3(0, -0.02, 0), _flat(Color(1.0, 0.75, 0.4), true))
-		glow.name = "LampGlow"
-		var light := OmniLight3D.new()
-		light.light_color = Color("#ffa25a")
-		light.light_energy = 1.4
-		light.omni_range = 5.5
-		light.omni_attenuation = 1.3
-		light.shadow_enabled = k < 2          # only the near ones cast shadows
-		light.position = hang + Vector3(0, -0.1, 0)
-		_world.add_child(light)
-		_street_lights.append(light)
-		if k == 0:
-			_lantern = light
-	# a campfire far away on the plain, the only other light in the world
-	var ember := MeshInstance3D.new()
-	var es := SphereMesh.new()
-	es.radius = 0.12
-	es.height = 0.2
-	ember.mesh = es
-	ember.material_override = _flat(Color(1.0, 0.5, 0.18), true)
-	ember.position = DOOR_AT + Vector3(21.0, 0.4, 5.5)
-	_world.add_child(ember)
-	_far_fire = OmniLight3D.new()
-	_far_fire.light_color = Color("#ff7a30")
-	_far_fire.light_energy = 0.9
-	_far_fire.omni_range = 2.5
-	_far_fire.position = ember.position + Vector3(0, 0.3, 0)
-	_world.add_child(_far_fire)
-	# the moon: a cold light from high over the plain, long shadows toward the house
-	var moon := DirectionalLight3D.new()
-	moon.light_color = Color("#8ea4d8")
-	moon.light_energy = 0.75
-	moon.shadow_enabled = true
-	moon.directional_shadow_max_distance = 45.0
-	moon.light_volumetric_fog_energy = 1.5
-	_world.add_child(moon)
-	moon.look_at_from_position(DOOR_AT + Vector3(14, 9, -6), DOOR_AT + Vector3(2, 0, 1))
-	# a low mist creeping over the ground, pale in the moonlight
-	var mist := FogVolume.new()
-	mist.size = Vector3(42, 1.4, 40)
-	mist.position = DOOR_AT + Vector3(22.0, 0.3, 0)
-	var fm := FogMaterial.new()
-	fm.density = 0.25
-	fm.albedo = Color(0.55, 0.62, 0.8)
-	fm.height_falloff = 2.5
-	fm.edge_fade = 0.6
-	mist.material = fm
-	_world.add_child(mist)
-	# dust and sand drifting through the moonlight
-	var dust := GPUParticles3D.new()
-	dust.amount = 70
-	dust.lifetime = 10.0
-	dust.preprocess = 10.0
-	dust.position = DOOR_AT + Vector3(4.0, 1.0, 0)
-	dust.visibility_aabb = AABB(Vector3(-6, -2, -8), Vector3(12, 5, 16))
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(4, 1.0, 5)
-	pm.gravity = Vector3(-0.08, -0.01, 0.04)
-	pm.turbulence_enabled = true
-	pm.turbulence_noise_strength = 0.1
-	pm.color = Color(0.75, 0.8, 0.95, 0.5)
-	dust.process_material = pm
-	var dq := QuadMesh.new()
-	dq.size = Vector2(0.02, 0.02)
-	var dm := StandardMaterial3D.new()
-	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dm.vertex_color_use_as_albedo = true
-	dq.material = dm
-	dust.draw_pass_1 = dq
-	_world.add_child(dust)
-	# the backdrop behind the painting: its sky above, its ground below, very wide
-	var sky := _flat(Color(0.028, 0.045, 0.1), true)
-	_box(Vector3(0.1, 80, 220), DOOR_AT + Vector3(44.3, 30.0, 0), sky)
-	_box(Vector3(0.1, 8.0, 220), DOOR_AT + Vector3(44.2, -2.0, 0), _flat(Color(0.11, 0.12, 0.17), true))
-	_build_depth()
-
-
-# ------------------------------------------------------------------ the room's clutter
-## Placeholders made here until the Tripo props come (see modelos_tripo/zonas/menu/prompts.md):
-## a shelf of bottles, wanted posters nailed up, barrels and crates in the corners.
-func _build_decor() -> void:
-	var plank := _wood(Color(0.3, 0.2, 0.13))
-	# a shelf of bottles on the front wall, to the right of the words
-	for row: int in range(2):
-		var y := 1.25 + row * 0.6
-		_box(Vector3(1.5, 0.05, 0.24), Vector3(1.75, y, 0.12), plank)
-		for k: int in range(4 - row):
-			var b := _prop("bottle", Vector3(1.2 + k * 0.33 + (0.12 if row == 1 else 0.0), y + 0.025, 0.12), k * 1.3,
-				Vector3.ONE * (0.8 + 0.15 * sin(k * 2.1 + row)))
-			b.rotation.z = 0.0 if k != 2 or row == 1 else 1.45     # one lies on its side
-	# wanted posters, nailed up, curling, their faces gone dark
-	var spots := [[Vector3(0.95, 0.5, 0.012), Vector3.ZERO, 0.05], [Vector3(2.45, 0.6, 0.012), Vector3.ZERO, -0.08],
-		[Vector3(ROOM_W - 0.012, 1.55, 4.3), Vector3(0, -PI * 0.5, 0), 0.03]]
-	for i: int in range(spots.size()):
-		var s: Array = spots[i]
-		var poster := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(0.42, 0.56)
-		poster.mesh = q
-		var m := StandardMaterial3D.new()
-		m.albedo_texture = _poster_texture(i)
-		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		poster.material_override = m
-		poster.position = s[0] + Vector3(0, 0.6, 0)
-		poster.rotation = s[1]
-		poster.rotation.z = s[2]
-		_world.add_child(poster)
-	# barrels in the front right corner, crates stacked in the front left one
-	for k: int in range(2):
-		var at := Vector3(ROOM_W - 0.4, 0, 0.45 + k * 0.65)
-		_cyl(0.28, 0.3, 0.85, at + Vector3(0, 0.425, 0), _wood(Color(0.34, 0.22, 0.14)))
-		for band: float in [0.12, 0.73]:
-			_cyl(0.305, 0.305, 0.05, at + Vector3(0, band, 0), _flat(Color(0.09, 0.08, 0.07)))
-	for k: int in range(3):
-		var at := Vector3(-ROOM_W + 0.4 + (0.62 if k == 1 else 0.0), 0.3 + (0.6 if k == 2 else 0.0), 0.4)
-		var crate := _box(Vector3(0.6, 0.6, 0.6), at, _wood(Color(0.38, 0.27, 0.17)))
-		crate.rotation.y = 0.1 * (k - 1)
-	# an old rug under where you stand
-	var rug := MeshInstance3D.new()
-	var rq := QuadMesh.new()
-	rq.size = Vector2(2.6, 1.7)
-	rug.mesh = rq
-	rug.material_override = _flat(Color(0.25, 0.08, 0.06))
-	rug.rotation.x = -PI * 0.5
-	rug.position = Vector3(0.2, 0.005, 3.2)
-	_world.add_child(rug)
-
-
-## A wanted poster drawn here: yellowed paper, burnt edges, a dark blot where the face was,
-## lines of type nobody can read any more.
-func _poster_texture(seed: int) -> ImageTexture:
-	var w := 42
-	var h := 56
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 900 + seed
-	for y: int in range(h):
-		for x: int in range(w):
-			var edge := mini(mini(x, w - 1 - x), mini(y, h - 1 - y))
-			var c := Color(0.72, 0.62, 0.45) * rng.randf_range(0.85, 1.05)
-			if edge < 2 + rng.randi() % 2:
-				c = Color(0.25, 0.15, 0.08)      # burnt edge
-			c.a = 1.0
-			img.set_pixel(x, y, c)
-	var ink := Color(0.18, 0.12, 0.08)
-	for x: int in range(6, w - 6):
-		img.set_pixel(x, 6, ink)              # the big word at the top, smeared
-		img.set_pixel(x, 7, ink)
-	for y: int in range(12, 32):
-		for x: int in range(12, w - 12):
-			img.set_pixel(x, y, Color(0.12, 0.08, 0.06))   # where the face was
-	for line: int in range(4):
-		var y := 36 + line * 4
-		for x: int in range(7, w - 7 - rng.randi() % 8):
-			if rng.randf() < 0.75:
-				img.set_pixel(x, y, ink)
-	return ImageTexture.create_from_image(img)
-
-
-# ------------------------------------------------------------------ things to look at
-func _word(text: String, size: int, at: Vector3, facing := Vector3.ZERO) -> Label3D:
+func _text(text: String, font: Font, size: int, pixel: float, col: Color, at: Vector3, parent: Node3D = null) -> Label3D:
 	var l := Label3D.new()
 	l.text = text
-	l.font = FONT
+	l.font = font
 	l.font_size = size
-	l.pixel_size = 0.004
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.pixel_size = pixel
+	l.modulate = col
+	l.outline_size = 0
 	l.shaded = false
-	l.modulate = CHAR
-	l.position = at
-	l.rotation = facing
+	l.double_sided = false
 	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	_world.add_child(l)
+	l.position = at
+	(parent if parent != null else _world).add_child(l)
 	return l
 
 
-## Something you can look at: when the mouse is on it, the eye leans in (focus) and it warms.
-## when: optional; while it returns false the thing can't be picked (a word shows greyed out).
-func _add_target(kind: String, place: String, label: Label3D, center: Vector3, extent: Vector3,
-		focus: float, action: Callable, when := Callable()) -> void:
-	# the area only measures where the thing is on screen; picking is done in _pick()
-	var hit := Control.new()
-	hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hits.add_child(hit)
-	_targets.append({"kind": kind, "place": place, "label": label, "center": center, "extent": extent,
-		"focus": focus, "hit": hit, "heat": 0.0, "action": action, "meshes": [], "when": when})
+## A Poly Haven model, standing on `floor` at (x, z), turned, scaled to `height` metres tall.
+func _ph(name: String, at: Vector3, yaw: float, height := 0.0, parent: Node3D = null) -> Node3D:
+	var scene: PackedScene = load(PH + name + "/" + name + "_1k.gltf")
+	var n := scene.instantiate() as Node3D
+	(parent if parent != null else _world).add_child(n)
+	var box := _aabb(n)
+	var s := 1.0 if height <= 0.0 or box.size.y <= 0.0 else height / box.size.y
+	n.scale = Vector3.ONE * s
+	n.rotation.y = yaw
+	n.position = at - Vector3(0, box.position.y * s, 0)
+	return n
 
 
-## The meshes of a thing get an ember outline while you look at it.
-func _outline_meshes(index: int, meshes: Array) -> void:
-	_targets[index]["meshes"] = meshes
+func _aabb(root: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for v: Node in root.find_children("*", "VisualInstance3D", true, false):
+		var vi := v as VisualInstance3D
+		var t := root.global_transform.affine_inverse() * vi.global_transform
+		var b := t * vi.get_aabb()
+		out = b if first else out.merge(b)
+		first = false
+	return out
 
 
-func _set_outline(t: Dictionary, on: bool) -> void:
-	if t.has("edge"):
-		(t["edge"] as Node3D).visible = on
-	var l: Label3D = t["label"]
-	if l != null and t.get("plain", false):
-		l.outline_size = 0
-		l.scale = Vector3.ONE * (1.0 + 0.1 * float(t["heat"]))
-	elif l != null:
-		l.outline_size = 10 if on else 0
-		l.outline_modulate = Color(0.9, 0.35, 0.1, 0.9)
-	for mi: MeshInstance3D in t["meshes"]:
-		var m := mi.material_override as StandardMaterial3D
-		if m == null:
-			continue
-		if on and m.next_pass == null:
-			var o := ShaderMaterial.new()
-			o.shader = OUTLINE
-			o.set_shader_parameter("grow", 0.004)
-			o.set_shader_parameter("color", Color(0.95, 0.42, 0.12, 1))
-			m.next_pass = o
-		elif not on:
-			m.next_pass = null
+func _set_layer(root: Node, layer: int) -> void:
+	for v: Node in root.find_children("*", "VisualInstance3D", true, false):
+		(v as VisualInstance3D).layers = layer
+	if root is VisualInstance3D:
+		(root as VisualInstance3D).layers = layer
 
 
-func _build_targets() -> void:
-	_title = _word("UNTITLED", 200, Vector3(-1.7, 2.45, 0.02))
-	_title.modulate = Color(0.42, 0.27, 0.17, 1)
-	var words := [["New Game", _new_game], ["Load Game", func() -> void: _open_drawer(false)],
-		["Settings", func() -> void: _turn("corner")], ["Quit", _quit]]
-	_menu_words.clear()
-	for i: int in range(words.size()):
-		var l := _word(words[i][0], 95, Vector3(-1.55, 1.65 - i * 0.4, 0.02))     # four words: the last stays above the floor
-		_add_target("word", "front", l, Vector3.ZERO, Vector3.ZERO, 0.18, words[i][1],
-			has_saves if words[i][0] == "Load Game" else Callable())
-		_menu_words.append(l)
-	_add_target("chips", "corner", null, CHIPS_AT + Vector3(0, 0.08, 0), Vector3(0.12, 0.18, 0.12), 0.3, func() -> void: pass)
-	_outline_meshes(_targets.size() - 1, _chips)
-	_add_target("card", "corner", null, CARD_AT + Vector3(0, 0.01, 0), Vector3(0.17, 0.03, 0.17), 0.3, func() -> void:
+# ------------------------------------------------------------------ the Cantina, outside
+func _build_cantina() -> void:
+	# the building (Tripo, optimized in Blender): scaled so its door is the right size, its
+	# front wall on z = 0 and its door on DOOR_X
+	var b := (load(UM + "um_cantina_front.glb") as PackedScene).instantiate() as Node3D
+	b.scale = Vector3.ONE * CANTINA_SCALE
+	b.position = Vector3(DOOR_X - 0.02, 0.0, -0.92 * CANTINA_SCALE)
+	_world.add_child(b)
+	_sharpen(b)
+	# the name on its signboard, painted
+	var title := _text("CANTINA", RYE, 150, 0.0023, CREAM, Vector3(DOOR_X, 4.42, 0.2))
+	title.outline_size = 14
+	title.outline_modulate = Color(0.1, 0.05, 0.03, 0.9)
+	# the words of the gate, cut over the door (Canto III)
+	var words := _text("per me si va ne la città dolente\nlasciate ogne speranza, voi ch'intrate", FELL, 30, 0.0011,
+		Color(0.16, 0.13, 0.11), Vector3(DOOR_X, PORCH_Y + 2.25, 0.08))
+	words.line_spacing = -4.0
+	# light in the windows and through the door
+	for wx: float in [DOOR_X - 2.2, DOOR_X + 2.2]:
+		var wl := OmniLight3D.new()
+		wl.light_color = Color(1.0, 0.6, 0.3)
+		wl.light_energy = 0.9
+		wl.omni_range = 3.6
+		wl.position = Vector3(wx, PORCH_Y + 1.3, 0.7)
+		wl.light_cull_mask = 1
+		_world.add_child(wl)
+		_window_lights.append(wl)
+	# the batwing doors: two leaves (one model) on hinges at the sides of the doorway
+	for side: float in [-1.0, 1.0]:
+		var hinge := Node3D.new()
+		hinge.position = Vector3(DOOR_X + side * 0.5, PORCH_Y + 0.3, 0.0)
+		_world.add_child(hinge)
+		var leaf := (load(UM + "um_batwing.glb") as PackedScene).instantiate() as Node3D
+		leaf.scale = Vector3(1.0, 0.92, 0.55)
+		leaf.rotation.y = -side * PI * 0.5
+		leaf.position = Vector3(-side * 0.25, 0, 0)
+		hinge.add_child(leaf)
+		_leaves.append(hinge)
+	# the night coming in through the open door (gone when the doors shut)
+	_spill = OmniLight3D.new()
+	_spill.light_color = Color(0.55, 0.5, 0.75)
+	_spill.light_energy = 0.8
+	_spill.omni_range = 4.5
+	_spill.light_cull_mask = INTERIOR
+	_spill.position = Vector3(DOOR_X, PORCH_Y + 1.6, -0.6)
+	_world.add_child(_spill)
+	# the lantern under the porch roof, by the door
+	_ph("wooden_lantern_01", Vector3(DOOR_X + 0.95, PORCH_Y + 1.75, 1.35), 0.3, 0.42)
+	var bulb := _cyl(0.05, 0.05, 0.12, Vector3(DOOR_X + 0.95, PORCH_Y + 1.92, 1.35), _flat(Color(1.0, 0.7, 0.35), 4.0))
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lantern_light = OmniLight3D.new()
+	_lantern_light.light_color = Color(1.0, 0.64, 0.32)
+	_lantern_light.light_energy = 2.4
+	_lantern_light.omni_range = 7.0
+	_lantern_light.shadow_enabled = true
+	_lantern_light.light_cull_mask = 1
+	_lantern_light.position = Vector3(DOOR_X + 0.95, PORCH_Y + 1.85, 1.55)
+	_world.add_child(_lantern_light)
+
+
+## Low cloud and banks of mist drifting over the abyss, between the lip of the bluff and the far
+## ridges: from down at his boots the land below the sky felt empty, and its edge read as one
+## straight line. Cards that face the camera (mist_card.gdshader), at many distances and heights.
+func _build_mist() -> void:
+	var nt := NoiseTexture2D.new()
+	var fn := FastNoiseLite.new()
+	fn.frequency = 0.012
+	fn.fractal_octaves = 4
+	nt.noise = fn
+	nt.seamless = true
+	nt.width = 256
+	nt.height = 256
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 666
+	var eye: Vector3 = VIEWS["porch"][0]
+	var look: Vector3 = VIEWS["porch"][1]
+	var fwd := Vector3(look.x - eye.x, 0.0, look.z - eye.z).normalized()
+	var side := Vector3(-fwd.z, 0.0, fwd.x)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1.0, 1.0)
+	for i: int in range(22):
+		var d := rng.randf_range(11.0, 70.0)
+		var at := eye + fwd * d + side * rng.randf_range(-0.75, 0.75) * d
+		at.y = rng.randf_range(-1.0, 0.6) + (rng.randf_range(1.5, 5.0) if rng.randf() < 0.3 else 0.0) + d * 0.015
+		var w := rng.randf_range(0.55, 0.95) * d
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://resources/shaders/mist_card.gdshader")
+		m.set_shader_parameter("noise", nt)
+		m.set_shader_parameter("seed", rng.randf() * 10.0)
+		m.set_shader_parameter("drift", rng.randf_range(0.004, 0.012) * (1.0 if rng.randf() < 0.5 else -1.0))
+		m.set_shader_parameter("opacity", clampf(1.15 - d / 80.0, 0.45, 0.95))
+		var mi := MeshInstance3D.new()
+		mi.mesh = quad
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = at
+		mi.scale = Vector3(w, w * rng.randf_range(0.28, 0.42), 1.0)
+		mi.sorting_offset = -d          # far ones drawn first
+		_world.add_child(mi)
+
+
+func _build_porch_props() -> void:
+	_rocker = _ph("Rockingchair_01", Vector3(-4.3, PORCH_Y, 1.0), 0.5, 1.05)
+	_ph("wine_barrel_01", Vector3(-4.95, PORCH_Y, 0.45), 0.2, 0.9)
+	_ph("wooden_crate_01", Vector3(1.95, PORCH_Y, 0.45), 0.15, 0.5)
+	_ph("wooden_bucket_01", SIGN_AT + Vector3(-0.45, 0.0, 0.35), 0.0, 0.32)   # by the signpost
+	# a lantern hung on his post, so the warm light is on him
+	_ph("wooden_lantern_01", Vector3(1.86, PORCH_Y + 1.35, 2.05), -0.4, 0.34)
+	var glass := _cyl(0.04, 0.04, 0.1, Vector3(1.86, PORCH_Y + 1.49, 2.05), _flat(Color(1.0, 0.7, 0.35), 4.0))
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_post_light = OmniLight3D.new()
+	_post_light.light_color = Color(1.0, 0.62, 0.3)
+	_post_light.light_energy = 2.6
+	_post_light.omni_range = 5.5
+	_post_light.light_cull_mask = 1
+	_post_light.position = Vector3(1.8, PORCH_Y + 1.5, 2.35)
+	_world.add_child(_post_light)
+	_ph("side_table_01", PHONO_AT, 0.0, 0.7)
+	# two lanterns on stakes at the cliff's edge, by the signpost: warm light on the ground he
+	# stands on, and past them the drop
+	for at: Vector3 in EDGE_LANTERNS:
+		var y := _rim.height(at.x, at.z)
+		var base := Vector3(at.x, y, at.z)
+		_cyl(0.035, 0.045, 1.5, base + Vector3(0, 0.75, 0), _mat(WOOD_TEX, Color(0.3, 0.2, 0.13), 1.0))
+		_box(Vector3(0.32, 0.04, 0.04), base + Vector3(0.12, 1.45, 0), _mat(WOOD_TEX, Color(0.3, 0.2, 0.13), 1.0))
+		_ph("wooden_lantern_01", base + Vector3(0.26, 1.08, 0), at.y, 0.34)
+		var flame := _cyl(0.04, 0.04, 0.1, base + Vector3(0.26, 1.22, 0), _flat(Color(1.0, 0.7, 0.35), 4.0))
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		# a halo round the flame, so the lantern reads as lit even from down at his boots (where
+		# the box hides the flame and its light only falls on the dirt)
+		var halo := MeshInstance3D.new()
+		var hq := QuadMesh.new()
+		hq.size = Vector2(0.55, 0.55)
+		halo.mesh = hq
+		var hm := StandardMaterial3D.new()
+		hm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		hm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		hm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		hm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		hm.no_depth_test = false
+		var hg := Gradient.new()
+		hg.set_color(0, Color(1.0, 0.62, 0.28, 0.45))
+		hg.set_color(1, Color(1.0, 0.4, 0.1, 0.0))
+		var ht := GradientTexture2D.new()
+		ht.gradient = hg
+		ht.fill = GradientTexture2D.FILL_RADIAL
+		ht.fill_from = Vector2(0.5, 0.5)
+		ht.fill_to = Vector2(0.5, 0.0)
+		hm.albedo_texture = ht
+		halo.material_override = hm
+		halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		halo.position = base + Vector3(0.26, 1.24, 0)
+		_world.add_child(halo)
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.62, 0.3)
+		l.light_energy = 2.4
+		l.omni_range = 6.5
+		l.shadow_enabled = true
+		l.light_cull_mask = 1
+		l.position = base + Vector3(0.26, 1.25, 0.1)
+		_world.add_child(l)
+		_edge_lights.append(l)
+
+
+## Settings: on the side table by the door, the phonograph (volume: point at it and it hisses
+## static; click it and its little panel opens) and a card (click it and it flips: face up is
+## full screen, face down a window).
+func _build_settings_corner() -> void:
+	var top := PHONO_AT + Vector3(0, 0.7, 0)
+	_phono = (load(UM + "um_phonograph.glb") as PackedScene).instantiate() as Node3D
+	_phono.position = top + Vector3(0.05, 0, -0.04)
+	_phono.rotation.y = PI + 0.35            # the horn to the porch
+	_world.add_child(_phono)
+	_build_waves()
+	_lamp_flame = OmniLight3D.new()
+	_lamp_flame.light_color = Color(1.0, 0.66, 0.32)
+	_lamp_flame.light_energy = 0.35
+	_lamp_flame.omni_range = 2.5
+	_lamp_flame.light_cull_mask = 1
+	_lamp_flame.position = top + Vector3(0.2, 0.6, 0.5)
+	_world.add_child(_lamp_flame)
+	var box := _aabb(_phono)
+	var hit := Node3D.new()
+	_world.add_child(hit)
+	hit.global_position = _phono.global_position + Vector3(0, box.size.y * 0.5, 0)
+	hit.rotation.y = 0.0
+	_add_target("phono", hit, Vector2(0.28, 0.36), func() -> void: pass)
+	_targets[_targets.size() - 1]["mats"] = _hover_mats(_phono)
+	_targets[_targets.size() - 1]["static"] = true
+	_targets[_targets.size() - 1]["tip"] = func() -> Array:
+		return ["VOLUMEN", "%d%%" % roundi(_volume * 100.0),
+			"Más fuerte suena, más fuerte suena todo. Arrastra arriba o abajo sobre el fonógrafo, o gira la rueda."]
+	# the card: face and back, lying on the table
+	_card = Node3D.new()
+	_card.position = top + Vector3(-0.17, 0.004, 0.17)
+	_card.rotation.y = 0.35
+	_world.add_child(_card)
+	for face: bool in [true, false]:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.09, 0.13)
+		q.mesh = qm
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = CARD_FACE if face else CARD_BACK
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		m.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
+		q.material_override = m
+		q.rotation.x = -PI * 0.5 if face else PI * 0.5
+		q.position.y = 0.001 if face else -0.001
+		_card.add_child(q)
+	_add_target("phono", _card, Vector2(0.09, 0.09), func() -> void:
 		_fullscreen = not _fullscreen
+		_sfx("knock", -6.0, 1.6)
 		_save_settings())
-	var card_meshes: Array = []
-	for c in _card.get_children():
-		card_meshes.append(c)
-	_outline_meshes(_targets.size() - 1, card_meshes)
-	_build_dresser()          # its papers are targets too
+	_targets[_targets.size() - 1]["mats"] = _hover_mats(_card)
+	_targets[_targets.size() - 1]["tip"] = func() -> Array:
+		return ["PANTALLA", "Pantalla completa" if _fullscreen else "Ventana",
+			"Boca arriba, pantalla completa. Boca abajo, ventana. Haz clic para voltear la carta."]
+	_card_label = _text("", TYPE, 34, 0.0009, CREAM, top + Vector3(-0.17, 0.006, 0.31))
+	_card_label.rotation.x = -PI * 0.5
+	_card_label.rotation.y = 0.35
 	_build_tip()
-
-func _on_target_input(index: int, e: InputEvent) -> void:
-	var t: Dictionary = _targets[index]
-	if t["place"] != _place or _walk >= 0.0 or _blow >= 0.0:
-		return
-	if t["kind"] == "chips":
-		# drag up to stack chips on, down to take them off (or the wheel), one chip at a time
-		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
-			_dragging_chips = e.pressed
-			_drag_acc = 0.0
-			if not e.pressed and not (t["hit"] as Control).get_global_rect().has_point(get_global_mouse_position()):
-				_hot = -1
-		elif e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			_add_chips(1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
-		elif e is InputEventMouseMotion and _dragging_chips:
-			_drag_acc -= e.relative.y
-			while absf(_drag_acc) >= 16.0:
-				_add_chips(1 if _drag_acc > 0.0 else -1)
-				_drag_acc -= 16.0 * signf(_drag_acc)
-		return
-	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-		(t["action"] as Callable).call()
+	_refresh_plate()
 
 
-func _add_chips(n: int) -> void:
-	var before := roundi(_volume * CHIP_COUNT)
-	var after := clampi(before + n, 0, CHIP_COUNT)
-	if after == before:
-		return
-	_volume = float(after) / CHIP_COUNT
-	if after > before:
-		_chip_drop[after - 1] = 0.12      # the new chip drops onto the stack
-	_set_chips(true)
-	_save_settings()
+## The rings the horn throws while you point at it or drag the volume: as many, as big and as
+## bright as it plays loud. At zero it is still.
+func _build_waves() -> void:
+	_waves = CPUParticles3D.new()
+	var ring := TorusMesh.new()
+	ring.inner_radius = 0.085
+	ring.outer_radius = 0.1
+	ring.rings = 24
+	ring.ring_segments = 4
+	_wave_mat = StandardMaterial3D.new()
+	_wave_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_wave_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_wave_mat.vertex_color_use_as_albedo = true
+	_wave_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	ring.material = _wave_mat
+	_waves.mesh = ring
+	_waves.amount = 7
+	_waves.lifetime = 1.1
+	_waves.emitting = false
+	_waves.local_coords = true
+	_waves.direction = Vector3(0, 1, 0)
+	_waves.spread = 0.0
+	_waves.gravity = Vector3.ZERO
+	_waves.initial_velocity_min = 0.45
+	_waves.initial_velocity_max = 0.45
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.7))
+	grow.add_point(Vector2(1, 2.6))
+	_waves.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1.0, 0.7, 0.35, 0.0))
+	fade.add_point(0.15, Color(1.0, 0.65, 0.3, 0.55))
+	fade.set_color(fade.get_point_count() - 1, Color(1.0, 0.45, 0.15, 0.0))
+	_waves.color_ramp = fade
+	# at the horn's mouth (the phonograph's own space: the horn opens toward its -Z), the
+	# rings' axis (their Y) along the horn
+	_waves.position = Vector3(0.02, 0.47, -0.5)
+	_waves.rotation.x = -PI * 0.5 + 0.25
+	_phono.add_child(_waves)
 
 
-func _set_chips(_animate: bool) -> void:
-	var count := roundi(_volume * CHIP_COUNT)
-	for k: int in range(_chips.size()):
-		_chips[k].visible = k < count
-
-
-# ------------------------------------------------------------------ what the mouse is on
-## Every frame, from where things really are on screen now: the one under the mouse is
-## looked at (the smallest one if several overlap). The one already looked at keeps it a
-## little longer (a margin), so the eye leaning in never makes it flicker. While stacking
-## chips, the chips keep it.
-func _pick() -> void:
-	if _dragging_chips:
-		return
-	var mouse := get_local_mouse_position()
-	if _hot >= 0:
-		var cur: Dictionary = _targets[_hot]
-		var r := Rect2((cur["hit"] as Control).position, (cur["hit"] as Control).size).grow(14.0)
-		if cur["place"] == _place and (cur["hit"] as Control).visible and r.has_point(mouse):
-			return
-	var best := -1
-	var best_area := INF
-	for i: int in range(_targets.size()):
-		var t: Dictionary = _targets[i]
-		var hit: Control = t["hit"]
-		if t["place"] != _place or not hit.visible or _walk >= 0.0 or _blow >= 0.0:
+## The materials of a thing that get an ember outline while you point at it.
+func _hover_mats(root: Node) -> Array:
+	var out: Array = []
+	for n: Node in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.material_override != null:
+			out.append(mi.material_override)
 			continue
-		var r := Rect2(hit.position, hit.size)
-		if r.has_point(mouse) and r.get_area() < best_area:
-			best = i
-			best_area = r.get_area()
-	_hot = best
-	mouse_default_cursor_shape = Control.CURSOR_ARROW if best < 0 else 		(Control.CURSOR_VSIZE if _targets[best]["kind"] == "chips" else Control.CURSOR_POINTING_HAND)
+		for i: int in range(mi.mesh.get_surface_count()):
+			var src := mi.get_active_material(i)
+			if src == null:
+				continue
+			var c := src.duplicate() as Material
+			mi.set_surface_override_material(i, c)
+			out.append(c)
+	return out
 
 
-func _gui_input(event: InputEvent) -> void:
-	if _hot >= 0 and (event is InputEventMouseButton or event is InputEventMouseMotion):
-		_on_target_input(_hot, event)
-	if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_dragging_chips = false
-
-
-# ------------------------------------------------------------------ the tip card
-var _tip: PanelContainer
-var _tip_title: Label
-var _tip_value: Label
-var _tip_how: Label
-
-
+## The note that opens beside the phonograph or the card while you point at them, and says
+## what they do (the same as the old menu's, beside the chips and the card).
 func _build_tip() -> void:
+	# a scrap of old paper pinned beside what you point at (the default panel read as a debug box)
 	_tip = PanelContainer.new()
 	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tip.custom_minimum_size = Vector2(260, 0)
+	_tip.custom_minimum_size = Vector2(270, 0)
 	_tip.modulate.a = 0.0
+	var paper := StyleBoxFlat.new()
+	paper.bg_color = PAPER
+	paper.border_color = PEN
+	paper.set_border_width_all(2)
+	paper.content_margin_left = 18
+	paper.content_margin_right = 18
+	paper.content_margin_top = 12
+	paper.content_margin_bottom = 14
+	paper.shadow_color = Color(0, 0, 0, 0.55)
+	paper.shadow_size = 7
+	paper.shadow_offset = Vector2(5, 6)
+	_tip.add_theme_stylebox_override("panel", paper)
+	_tip.rotation_degrees = -1.6
 	add_child(_tip)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tip.add_child(col)
 	_tip_title = Label.new()
-	_tip_title.theme_type_variation = &"HeaderLabel"
-	_tip_title.add_theme_font_size_override("font_size", 22)
+	_tip_title.add_theme_font_override("font", RYE)
+	_tip_title.add_theme_font_size_override("font_size", 24)
+	_tip_title.add_theme_color_override("font_color", Color(0.45, 0.08, 0.03))
 	col.add_child(_tip_title)
 	_tip_value = Label.new()
+	_tip_value.add_theme_font_override("font", HAND)
 	_tip_value.add_theme_font_size_override("font_size", 30)
-	_tip_value.add_theme_color_override("font_color", Color(0.95, 0.55, 0.25, 1))
+	_tip_value.add_theme_color_override("font_color", PEN)
 	col.add_child(_tip_value)
+	_tip_bar = HBoxContainer.new()
+	_tip_bar.add_theme_constant_override("separation", 3)
+	_tip_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_tip_bar)
+	for k: int in range(20):
+		var n := ColorRect.new()
+		n.custom_minimum_size = Vector2(9, 14 + k)
+		n.size_flags_vertical = Control.SIZE_SHRINK_END
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_tip_bar.add_child(n)
+		_vol_bar.append(n)
 	_tip_how = Label.new()
-	_tip_how.add_theme_font_size_override("font_size", 14)
-	_tip_how.add_theme_color_override("font_color", Color(0.55, 0.5, 0.44, 1))
+	_tip_how.add_theme_font_override("font", TYPE)
+	_tip_how.add_theme_font_size_override("font_size", 15)
+	_tip_how.add_theme_color_override("font_color", Color(0.25, 0.17, 0.11))
 	_tip_how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_tip_how.custom_minimum_size = Vector2(240, 0)
 	col.add_child(_tip_how)
 
 
-## Opens beside the chips or the card while you look at them, and says what they do.
+## Opens beside what you point at (the phonograph, the card, a round), and says what it is
+## and what it does.
 func _update_tip(delta: float) -> void:
 	if _tip == null:
 		return
 	var t: Dictionary = _targets[_hot] if _hot >= 0 else {}
-	var show: bool = _place == "corner" and not t.is_empty() and t["kind"] in ["chips", "card"]
+	var show: bool = not t.is_empty() and t.has("tip") and _enabled(t)
+	if _dragging_vol:
+		show = true
+		for i: int in range(_targets.size()):
+			if _targets[i].has("static"):
+				t = _targets[i]
 	_tip.modulate.a = move_toward(_tip.modulate.a, 1.0 if show else 0.0, delta * 6.0)
 	if not show:
 		return
-	if t["kind"] == "chips":
-		_tip_title.text = "VOLUME"
-		_tip_value.text = "%d%%" % roundi(_volume * 100.0)
-		_tip_how.text = "More chips, louder. Drag the stack up to add chips, down to take them off."
-	else:
-		_tip_title.text = "SCREEN"
-		_tip_value.text = "Full screen" if _fullscreen else "Window"
-		_tip_how.text = "Face up, full screen. Face down, a window. Click to turn the card over."
-	var hit: Control = t["hit"]
-	var at := hit.position + Vector2(hit.size.x + 24, -10)
+	var lines: Array = (t["tip"] as Callable).call()
+	_tip_title.text = lines[0]
+	_tip_value.text = lines[1]
+	_tip_how.text = lines[2]
+	_tip_bar.visible = t.has("static")
+	for k: int in range(_vol_bar.size()):
+		var on := (k + 0.5) / _vol_bar.size() <= _volume
+		_vol_bar[k].color = Color(1.0, 0.5 + k * 0.012, 0.18, 1.0) if on else Color(0.3, 0.26, 0.22, 0.5)
+	var r := _screen_rect(t)
+	var at := Vector2(r.end.x + 24, r.position.y - 10)
 	at.x = minf(at.x, size.x - _tip.size.x - 16)
 	at.y = clampf(at.y, 16, size.y - _tip.size.y - 60)
 	_tip.position = _tip.position.lerp(at, 1.0 - exp(-delta * 18.0)) if _tip.modulate.a > 0.05 else at
 
 
-# ------------------------------------------------------------------ actions
-func _turn(place: String) -> void:
-	_place = place
-	_hot = -1
+func _open_modal() -> void:
+	pass
 
 
-func _play(resume := false) -> void:
-	_resuming = resume
-	_turn("door")
-	_walk = 0.0
+func _close_modal() -> void:
+	pass
 
 
-var _menu_words: Array[Label3D] = []
-var _resuming := false
-
-
-func _quit() -> void:
-	_blow = 0.0
-
-
-func _load_settings() -> void:
-	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
-	_volume = float(cfg.get_value("audio", "volume", 0.8))
-	_fullscreen = bool(cfg.get_value("video", "fullscreen", false))
-
-
-func _save_settings() -> void:
-	SettingsScript._apply(_volume, _fullscreen)
-	var cfg := ConfigFile.new()
-	cfg.set_value("audio", "volume", _volume)
-	cfg.set_value("video", "fullscreen", _fullscreen)
-	cfg.save(SETTINGS_PATH)
-
-
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible or not (_place in ["corner", "drawer", "paper"]):
-		return
-	var back: bool = (event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE) \
-		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)
-	if back:
-		if _place != "paper":
-			_overwrite = false
-		_turn("drawer" if _place == "paper" else "front")
-		get_viewport().set_input_as_handled()
-
-
-# ------------------------------------------------------------------ per frame
-func _process(delta: float) -> void:
-	if not visible:
-		return
-	_time += delta
-	if size.x > 0.0:
-		var m := get_local_mouse_position() / size * 2.0 - Vector2.ONE
-		_gaze = _gaze.lerp(m.clamp(Vector2(-1, -1), Vector2(1, 1)), 1.0 - exp(-delta * 2.5))
-	_update_camera(delta)
-	_update_lamp(delta)
-	_update_corner(delta)
-	_update_drawer(delta)
-	for i: int in range(_targets.size()):
-		var t: Dictionary = _targets[i]
-		var shown: bool = t["label"] == null or (t["label"] as Label3D).is_visible_in_tree()
-		var when: Callable = t["when"]
-		var enabled: bool = when.is_null() or bool(when.call())
-		var here: bool = t["place"] == _place and _walk < 0.0 and _blow < 0.0 and shown and enabled
-		var hot: bool = i == _hot and here
-		t["heat"] = move_toward(float(t["heat"]), 1.0 if hot else 0.0, delta * (6.0 if hot else 2.5))
-		var l: Label3D = t["label"]
-		if l != null:
-			if t.get("button", false):
-				l.modulate = INK_RED.lerp(Color(0.85, 0.2, 0.05), float(t["heat"]))
-			elif t.get("plain", false):
-				l.modulate = INK.lerp(INK_RED, float(t["heat"]))
-			else:
-				l.modulate = CHAR.lerp(SMOULDER, float(t["heat"])) if enabled else ASHEN     # greyed out, but still readable
-		_set_outline(t, hot)
-		var hit: Control = t["hit"]
-		hit.visible = here
-		if here:
-			if t["kind"] == "word":
-				_fit_label(hit, l)
-			else:
-				_fit_box(hit, t["center"], t["extent"])
-	_pick()
-	_hint.text = "Press Esc to go back" if _place in ["corner", "drawer", "paper"] else ""
-	if _overwrite and _place == "drawer":
-		_hint.text = "The drawer is full: pick a page to write the new run over  ·  Esc to go back"
-	_update_tip(delta)
-
-
-func _target_point(t: Dictionary) -> Vector3:
-	if t["kind"] == "word":
-		var l: Label3D = t["label"]
-		return l.global_transform * l.get_aabb().get_center()
-	return t["center"]
-
-
-func _update_camera(delta: float) -> void:
-	var base: Array = VIEW_FRONT
-	if _place == "corner":
-		base = VIEW_CORNER
-	elif _place == "drawer":
-		base = VIEW_DRAWER
-	elif _place == "paper":
-		base = [VIEW_DRAWER[0], HOLD_AT]      # you look up from the drawer at the page
-	elif _place == "door":
-		base = VIEW_DOOR
-	var pos: Vector3 = base[0]
-	var look: Vector3 = base[1]
-	# whatever you look at draws you in
-	if _hot >= 0 and _targets[_hot]["place"] == _place and _walk < 0.0:
-		var t: Dictionary = _targets[_hot]
-		var p := _target_point(t)
-		var f: float = t["focus"]
-		look = look.lerp(p, 0.75)
-		pos = pos.lerp(p + (pos - p).normalized() * 1.1, f)
-	var bob := Vector3.ZERO
-	if _walk >= 0.0:
-		# you walk to the door, it swings open on the moonlit night, you step out
-		_walk += delta
-		# up to a step from the door (0.5 .. 1.6 s), shove it (1.6 s), then out (1.9 .. 3.4 s)
-		var near := DOOR_AT + Vector3(-0.85, 1.6, 0)
-		var a := smoothstep(0.5, 1.6, _walk)
-		var b := smoothstep(1.9, 3.4, _walk)
-		pos = VIEW_DOOR[0].lerp(near, a).lerp(DOOR_AT + Vector3(1.4, 1.6, 0), b)
-		look = VIEW_DOOR[1].lerp(DOOR_AT + Vector3(8.0, 1.2, -1.0), smoothstep(1.6, 2.4, _walk))
-		var walking := (_walk > 0.5 and _walk < 1.6) or (_walk > 1.9 and _walk < 3.4)
-		bob = Vector3(0, -absf(sin(_walk * 5.5)) * 0.045, 0) if walking else Vector3.ZERO
-		# you shove it: it flies open, slams against the wall, bounces back a little, settles
-		var kick := _walk - 1.6
-		var open := 0.0
-		if kick > 0.0:
-			open = 1.0 - exp(-7.0 * kick) * cos(16.0 * kick)
-			bob += Vector3(sin(kick * 60.0), cos(kick * 47.0), 0) * 0.03 * exp(-10.0 * kick)
-		_door.rotation.y = -1.7 * open
-		_outside_light.light_energy = 0.0      # the night stays outside: no beam through the door
-		for c: Node3D in _cracks:
-			c.visible = open < 0.05
-		if _walk > 3.6:
-			_walk = -1.0
-			if _resuming:
-				continue_requested.emit(_load_slot)
-			else:
-				play_requested.emit(_overwrite_slot)
-	var k := 1.0 - exp(-delta * 3.5)
-	_cam_pos = _cam_pos.lerp(pos, k)
-	_cam_look = _cam_look.lerp(look, k)
-	# the head follows the mouse a little, and never sits perfectly still
-	var right := (_cam_look - _cam_pos).cross(Vector3.UP).normalized()
-	var gaze := right * _gaze.x * 0.28 + Vector3.UP * -_gaze.y * 0.16
-	var sway := Vector3(sin(_time * 0.37) * 0.02, sin(_time * 0.53) * 0.012, 0)
-	var jolt := Vector3(sin(_time * 90.0), cos(_time * 73.0), 0) * _shake     # the drawer slammed
-	_camera.look_at_from_position(_cam_pos + sway + bob + jolt, _cam_look + gaze + sway * 0.5 + jolt)
-
-
-func _update_lamp(delta: float) -> void:
-	var want: Vector3
-	if _hot >= 0 and _targets[_hot]["place"] == _place:
-		want = _target_point(_targets[_hot]) + Vector3(0, 0.05, 0)
-	elif _place == "corner":
-		want = TABLE_AT + Vector3(0.05, 0.85, 0.0)
-	elif _place in ["drawer", "paper"]:
-		want = DRESSER_AT + Vector3(0, 0.6, DRAWER_OUT)
-	elif _place == "door":
-		want = DOOR_AT + Vector3(-0.05, 1.1, 0.1)
-	else:
-		want = Vector3(-0.9 + sin(_time * 0.35) * 0.6, 1.4 + sin(_time * 0.23) * 0.7, 0)
-	_aim = _aim.lerp(want, 1.0 - exp(-delta * 6.0))
-	var to := _aim - PIVOT
-	var goal := Vector2(clampf(to.x * 0.08, -0.25, 0.25), 0.0)
-	var acc := (goal - _swing) * 10.0 - _swing_v * 2.2
-	_swing_v += acc * delta
-	_swing += _swing_v * delta
-	_swing.x += sin(_time * 0.9) * 0.0006
-	_lamp.rotation = Vector3(_swing.y, 0, _swing.x)
-	var bulb := _lamp.global_transform * Vector3(0, -CHAIN - 0.12, 0)
-	_spot.look_at_from_position(bulb, _aim)
-	var flick := 0.92 + 0.08 * sin(_time * 7.3) * sin(_time * 2.9)
-	var life := 1.0
-	if _blow >= 0.0:
-		# blown out, like a real flame: it bends for an instant, then the light is gone at once;
-		# only the wick keeps a tiny ember that fades, and a thin wisp of smoke rises
-		_blow += delta
-		var bend := clampf(_blow / 0.12, 0.0, 1.0)
-		life = 1.0 - bend * 0.25 if _blow < 0.12 else 0.0
-		_bulb.scale = Vector3(1.0 + bend * 0.5, 1.0 - bend * 0.5, 1.0) if _blow < 0.12 else Vector3(0.25, 0.25, 0.25)
-		_bulb.position = Vector3(bend * 0.04, -CHAIN - 0.12, 0)
-		if _blow >= 0.12 and not _smoke.emitting:
-			_smoke.restart()
-			_smoke.emitting = true
-		if _blow > 1.8:
-			get_tree().quit()
-	else:
-		_bulb.scale = Vector3.ONE
-		_bulb.position = Vector3(0, -CHAIN - 0.12, 0)
-	_spot.light_energy = 4.2 * flick * life
-	_glow.light_energy = 0.9 * flick * life
-	if _blow >= 0.12:
-		var ember := clampf(1.0 - (_blow - 0.12) / 0.9, 0.0, 1.0)
-		_bulb_mat.albedo_color = Color(0.9, 0.25, 0.05) * ember
-	else:
-		_bulb_mat.albedo_color = Color(1.0, 0.78, 0.45) * maxf(life, 0.04)
-
-
-func _update_corner(delta: float) -> void:
-	_shutter_open = 0.0
-	var e := _shutter_open * _shutter_open * (3.0 - 2.0 * _shutter_open)
-	for h: Node3D in _shutters:
-		var side: float = h.get_meta("side")
-		h.rotation.y = side * lerpf(0.0, 1.5, e)
-	_card_flip = move_toward(_card_flip, 0.0 if _fullscreen else 1.0, delta * 3.0)
-	var f := _card_flip * _card_flip * (3.0 - 2.0 * _card_flip)
-	_card.rotation.z = f * PI
-	_card.position = CARD_AT + Vector3(0, sin(f * PI) * 0.08 + (0.002 if f > 0.5 else 0.0), 0)
-	for k: int in range(_chips.size()):
-		_chip_drop[k] = move_toward(_chip_drop[k], 0.0, delta * 0.6)
-		_chips[k].position = CHIPS_AT + Vector3(sin(k * 2.3) * 0.004, CHIP_H * (k + 0.5) + _chip_drop[k], cos(k * 1.7) * 0.004)
-	for k: int in range(_street_lights.size()):
-		_street_lights[k].light_energy = 1.4 * (0.85 + 0.15 * sin(_time * (8.3 + k) + k) * sin(_time * 3.1 + k * 2.0))
-	if _far_fire != null:
-		_far_fire.light_energy = 0.9 * (0.7 + 0.3 * sin(_time * 5.7) * sin(_time * 2.3))
-	var leak := 0.8 + 0.1 * sin(_time * 0.7)
-	_crack_mat.albedo_color = Color(0.6, 0.72, 0.95) * leak
-
-
-# ------------------------------------------------------------------ hit areas over 3D things
-func _fit_label(hit: Control, l: Label3D) -> void:
-	var aabb := l.get_aabb()
-	var pts: Array[Vector3] = []
-	for k: int in range(8):
-		pts.append(l.global_transform * aabb.get_endpoint(k))
-	_fit(hit, pts, Vector2(12, 8))
-
-
-func _fit_box(hit: Control, center: Vector3, extent: Vector3) -> void:
-	var pts: Array[Vector3] = []
-	for k: int in range(8):
-		pts.append(center + Vector3(extent.x * (0.5 if k & 1 else -0.5), extent.y * (0.5 if k & 2 else -0.5), extent.z * (0.5 if k & 4 else -0.5)))
-	_fit(hit, pts, Vector2(6, 6))
-
-
-func _fit(hit: Control, pts: Array[Vector3], pad: Vector2) -> void:
-	var lo := Vector2(INF, INF)
-	var hi := Vector2(-INF, -INF)
-	for p: Vector3 in pts:
-		if _camera.is_position_behind(p):
-			hit.visible = false
-			return
-		var s := _camera.unproject_position(p) * PIXEL_SHRINK
-		lo = lo.min(s)
-		hi = hi.max(s)
-	hit.position = lo - pad
-	hit.size = hi - lo + pad * 2.0
-
-
-# ------------------------------------------------------------------ the dresser (Load Game)
-## An old dresser under the shelf. "Load Game" turns you to it and its top drawer is yanked
-## open: in it lie three torn notebook pages, one per save slot, each with its number and
-## the circle that run is in. Click a page and you pick it up and hold it in front of you:
-## the whole run written on it (where, life, coins, deck, when), with "Load" and "Put back"
-## at the bottom. Esc or right click puts the page back; again, and the drawer is slammed.
-const DRESSER_AT := Vector3(1.7, 0, 0.3)
-const VIEW_DRAWER := [Vector3(1.7, 1.5, 1.3), Vector3(1.7, 0.55, 0.6)]
-const DRAWER_OUT := 0.36
-## Where you hold a page up to read it: in front of your face, well above the dresser.
-const HOLD_AT := Vector3(1.7, 1.36, 0.68)
-const SLOTS_SHOWN := 3
-const ROMAN := ["I", "II", "III"]
-const INK := Color(0.12, 0.07, 0.04)
-const PAGE_TEX := preload("res://assets/ui/notebook_page.png")
-const HAND := preload("res://assets/fonts/HomemadeApple-Regular.ttf")
-const INK_RED := Color(0.55, 0.07, 0.03)
-var _drawer: Node3D
-var _drawer_open := 0.0
-var _drawer_from := 0.0          # the drawer's move: from where, to where, how long ago
-var _drawer_to := 0.0
-var _drawer_anim := 10.0
-var _drawer_wait := 0.0          # a beat after you turn to it before it is pulled
-var _shake := 0.0                # the slam shakes the view
-var _slot_labels: Array[Label3D] = []
-var _slot_papers: Array[MeshInstance3D] = []
-var _saves: Array = []           # SaveGame.peek() of each slot
-var _load_slot := -1
-var _held: MeshInstance3D        # the paper you picked up
-var _held_title: Label3D
-var _held_where: Label3D
-var _held_rows: Array[Label3D] = []
-var _held_load: Label3D
-var _overwrite := false          # New Game with all three pages taken: pick one to write over
-var _overwrite_slot := -1
-const ICON_HEART := [".xx...xx.", "xxxx.xxxx", "xxxxxxxxx", "xxxxxxxxx", ".xxxxxxx.", "..xxxxx..", "...xxx...", "....x....", "........."]
-const ICON_COIN := ["..xxxxx..", ".x.....x.", "x..xxx..x", "x.x...x.x", "x.x......", "x.x...x.x", "x..xxx..x", ".x.....x.", "..xxxxx.."]
-const ICON_CARD := [".xxxxxx..", ".x....x..", ".x.xx.x..", ".x..x.x..", ".x..x.x..", ".x.xxxx..", ".x....x..", ".xxxxxx..", "........."]
-const ICON_UP := ["....x....", "...xxx...", "..xxxxx..", ".xxxxxxx.", "...xxx...", "...xxx...", "...xxx...", "...xxx...", "........."]
-const ICON_CROSS := ["x.......x", ".x.....x.", "..x...x..", "...x.x...", "....x....", "...x.x...", "..x...x..", ".x.....x.", "x.......x"]
-const ICON_CLOCK := ["..xxxxx..", ".x..x..x.", "x...x...x", "x...x...x", "x...xxx.x", "x.......x", "x.......x", ".x.....x.", "..xxxxx.."]
-var _held_t := 0.0               # 0 in the drawer .. 1 held up in front of you
-var _held_from := Transform3D()
-
-
-func _build_dresser() -> void:
-	var body := _wood(Color(0.33, 0.22, 0.14))
-	var dark := _wood(Color(0.22, 0.15, 0.1))
-	var w := 1.0
-	var d := 0.46
-	var h := 0.86
-	_box(Vector3(w, 0.04, d), DRESSER_AT + Vector3(0, h, 0), body)                   # top
-	_box(Vector3(0.04, h, d), DRESSER_AT + Vector3(-w * 0.5 + 0.02, h * 0.5, 0), body)
-	_box(Vector3(0.04, h, d), DRESSER_AT + Vector3(w * 0.5 - 0.02, h * 0.5, 0), body)
-	_box(Vector3(w, h, 0.03), DRESSER_AT + Vector3(0, h * 0.5, -d * 0.5 + 0.015), dark)  # back
-	# the two lower drawers stay shut
-	for k: int in range(2):
-		var y := 0.17 + k * 0.24
-		_box(Vector3(w - 0.08, 0.21, 0.03), DRESSER_AT + Vector3(0, y, d * 0.5 - 0.01), body)
-		var knob := _cyl(0.018, 0.018, 0.03, DRESSER_AT + Vector3(0, y, d * 0.5 + 0.015), _flat(Color(0.12, 0.1, 0.08)))
-		knob.rotation.x = PI * 0.5
-	# the top one opens: a tray with a front and a knob; the papers lie in it
-	_drawer = Node3D.new()
-	_drawer.position = DRESSER_AT + Vector3(0, 0.66, 0)
-	_world.add_child(_drawer)
-	_box(Vector3(w - 0.1, 0.02, d - 0.06), Vector3(0, -0.08, 0), dark, _drawer)          # bottom
-	for sx: float in [-1.0, 1.0]:
-		_box(Vector3(0.02, 0.14, d - 0.06), Vector3(sx * (w * 0.5 - 0.06), -0.02, 0), dark, _drawer)
-	# the front covers the whole opening up to the top (no gap to see the papers through)
-	_box(Vector3(w - 0.08, 0.27, 0.03), Vector3(0, 0.025, d * 0.5 - 0.01), body, _drawer)
-	var pull := _cyl(0.025, 0.025, 0.04, Vector3(0, 0, d * 0.5 + 0.02), _flat(Color(0.15, 0.12, 0.09)), _drawer)
-	pull.rotation.x = PI * 0.5
+## Load Game: on the crate by his post, his revolver and a round for each slot, standing up:
+## a live round is a saved run, an empty case lying on its side is an empty slot. Point at a
+## round and it glows, and the note beside it says where that run is; click it to load.
+func _build_rounds() -> void:
+	# his revolver, lying on its side behind the rounds, the barrel to the left (the model: barrel
+	# to its -Z, its top to +Y); a round goes into it when you load
+	_gun = (load(UM + "um_revolver.glb") as PackedScene).instantiate() as Node3D
+	_gun.transform = Transform3D(Basis(Vector3.UP, Vector3(0, 0, 1), Vector3(1, 0, 0)).scaled(Vector3.ONE * GUN_SCALE),
+		CRATE_TOP + Vector3(0.12, 0.036 * GUN_SCALE, -0.26))
+	_world.add_child(_gun)
+	_gun_home = _gun.transform
+	_drum = _gun.find_child("cylinder", true, false) as Node3D
+	# its two parts are a cut of one model: seen from inside, the cut shows; both faces drawn
+	for n: Node in _gun.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for k: int in range(mi.mesh.get_surface_count()):
+			var m := mi.get_active_material(k)
+			if m is BaseMaterial3D:
+				var c := (m as BaseMaterial3D).duplicate() as BaseMaterial3D
+				c.cull_mode = BaseMaterial3D.CULL_DISABLED
+				mi.set_surface_override_material(k, c)
+	var face := _shot("rounds")
 	for i: int in range(SLOTS_SHOWN):
-		var paper := _paper(Vector2(0.27, 0.18))
-		paper.rotation = Vector3(-PI * 0.5, 0.07 * (i - 1), 0)
-		paper.position = Vector3((i - 1) * 0.29, -0.066 + 0.002 * i, 0.04)
-		_drawer.add_child(paper)
-		_slot_papers.append(paper)
-		var l := _ink(40, 0.001, 240)
-		l.position = Vector3(0, 0.0, 0.002)
-		paper.add_child(l)
-		_slot_labels.append(l)
-		var edge := _edge(Vector2(0.27, 0.18), Color(1.0, 0.45, 0.15))
-		edge.visible = false
-		paper.add_child(edge)
-		var open_at := _drawer.position + Vector3(0, 0, DRAWER_OUT) + paper.position
-		_add_target("slot", "drawer", null, open_at, Vector3(0.26, 0.02, 0.18), 0.0, _pick_slot.bind(i),
-			func() -> bool: return _drawer_open > 0.9 and i < _saves.size() and not (_saves[i] as Dictionary).is_empty())
-		_targets[_targets.size() - 1]["edge"] = edge
-	# the paper you hold up: bigger writing, and what you can do with it
-	# held in landscape, like the page it is: where on the left of the fold, the rest on the right
-	_held = _paper(Vector2(0.64, 0.42))
-	_held.visible = false
-	_world.add_child(_held)
-	_held.add_child(_edge(Vector2(0.64, 0.42), Color(0.05, 0.03, 0.02)))
-	# left of the fold: which run and where; right of it: one stat a line, each with its drawing
-	_held_title = _ink_left(54, 0.0008, 330)
-	_held_title.position = Vector3(-0.29, 0.15, 0.002)
-	_held.add_child(_held_title)
-	_held_where = _ink_left(34, 0.0008, 330)
-	_held_where.position = Vector3(-0.29, 0.065, 0.002)
-	_held.add_child(_held_where)
-	var icons := [ICON_HEART, ICON_COIN, ICON_CARD, ICON_UP, ICON_CROSS, ICON_CLOCK]
-	for r: int in range(icons.size()):
-		var y := 0.155 - r * 0.062
-		var s := Sprite3D.new()
-		s.texture = _icon(icons[r], INK_RED if r == 0 else INK)
-		s.pixel_size = 0.0036
-		s.shaded = false
-		s.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		s.position = Vector3(0.045, y, 0.002)
-		_held.add_child(s)
-		var l := _ink_left(34, 0.0008, 300)
-		l.position = Vector3(0.075, y, 0.002)
-		_held.add_child(l)
-		_held_rows.append(l)
-	# the two things you can do: in red ink, each in a box drawn round it by hand, clear of
-	# the burn hole in the corner (so they read as buttons, not as more writing)
-	_held_load = _button("Load", Vector3(-0.13, -0.035, 0.003), _take_page)
-	_button("Put back", Vector3(-0.13, -0.1, 0.003), _put_back)
-	_fill_papers()
+		var r := (load(UM + "um_cartridge.glb") as PackedScene).instantiate() as Node3D
+		r.scale = Vector3.ONE * ROUND_SCALE
+		var home := CRATE_TOP + Vector3(-0.16, 0.0, -0.12 + i * 0.12)     # a column, I at the back
+		r.position = home
+		r.set_meta("home", home)
+		_world.add_child(r)
+		_rounds.append(r)
+		# the hit: a card standing at the round, turned to the camera
+		var hit := Node3D.new()
+		_world.add_child(hit)
+		hit.global_position = home + Vector3(0.13, 0.03, 0)      # the round and its line
+		var to_cam: Vector3 = (face[0] as Vector3) - hit.global_position
+		hit.rotation.y = atan2(to_cam.x, to_cam.z)
+		_add_target("rounds", hit, Vector2(0.17, 0.045), _take_round.bind(i),
+			func() -> bool: return _overwrite or not _slot(i).is_empty())
+		var t: Dictionary = _targets[_targets.size() - 1]
+		t["glow"] = _hover_mats(r)
+		t["tip"] = _round_tip.bind(i)
+		# its line, chalked on the crate beside it: the slot and where that run is
+		# chalked on the lid, by hand (a blackletter read as a printed label)
+		var mark := _text("", HAND, 40, 0.00105, Color(0.88, 0.84, 0.76, 0.92), home + Vector3(0.06, 0.002, 0.0))
+		mark.rotation.x = -PI * 0.5
+		mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		mark.outline_size = 0
+		mark.visible = false          # (the page over the scene says it now)
+		_round_marks.append(mark)
+	_fill_rounds()
 
 
-## A word on the held page you can press: red ink, underlined by hand (a stroke as wide as
-## the word, centred under it). Hovered, the ink brightens and the word swells.
-var _underlines := {}
+## A chamber's turn of the cylinder (or any angle), quick, as when the hammer is drawn back.
+func _turn_cylinder(by: float, sec: float) -> void:
+	var tw := create_tween()
+	tw.tween_property(self, "_cyl_angle", _cyl_angle + by, sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-func _button(text: String, at: Vector3, action: Callable) -> Label3D:
-	var l := _ink(42, 0.0008, 0)
-	l.text = text
-	l.modulate = INK_RED
-	l.position = at
-	_held.add_child(l)
-	_add_target("word", "paper", l, Vector3.ZERO, Vector3.ZERO, 0.0, action)
-	_targets[_targets.size() - 1]["plain"] = true
-	_targets[_targets.size() - 1]["button"] = true
-	var stroke := MeshInstance3D.new()
-	stroke.mesh = QuadMesh.new()
-	var m := StandardMaterial3D.new()
-	m.albedo_color = INK_RED
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	stroke.material_override = m
-	stroke.rotation.z = -0.025
-	_held.add_child(stroke)
-	_underlines[l] = stroke
-	_fit_underline(l)
-	return l
+func _slot(i: int) -> Dictionary:
+	return _saves[i] if i < _saves.size() else {}
 
 
-func _fit_underline(l: Label3D) -> void:
-	var w := HAND.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x * l.pixel_size
-	var stroke: MeshInstance3D = _underlines[l]
-	(stroke.mesh as QuadMesh).size = Vector2(w * 0.95, 0.005)
-	stroke.position = l.position + Vector3(0, -0.024, -0.0005)
+## A live round for a saved run; an empty case on its side for an empty slot.
+func _fill_rounds() -> void:
+	for i: int in range(_rounds.size()):
+		var r := _rounds[i]
+		var empty := _slot(i).is_empty()
+		var bullet := r.find_child("bullet", true, false) as Node3D
+		if bullet != null:
+			bullet.visible = not empty
+		var home: Vector3 = r.get_meta("home")
+		r.position = home + (Vector3(0, 0.0056 * ROUND_SCALE, 0) if empty else Vector3.ZERO)
+		r.rotation = Vector3(0, 0.4 * i, PI * 0.5) if empty else Vector3.ZERO
+		var info := _slot(i)
+		var step := int(info.get("step", -1))
+		_round_marks[i].text = "%s   vacía" % ROMAN[i] if empty else "%s   %s%s" % [ROMAN[i],
+			str(info.get("circle_short", "El camino")).capitalize(), ", paso %d" % (step + 1) if step >= 0 else ""]
+		_round_marks[i].modulate.a = 0.4 if empty else 1.0
 
 
-## A flat border just behind a page (an outline: a quad can't grow one from its normals).
-func _edge(size: Vector2, col: Color) -> MeshInstance3D:
-	var e := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = size + Vector2(0.018, 0.018)
-	e.mesh = q
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	e.material_override = m
-	e.position = Vector3(0, 0, -0.0015)
-	return e
-
-
-## A small drawing in ink, from rows of "x" (a pixel) and "." (none).
-func _icon(rows: Array, col: Color) -> ImageTexture:
-	var img := Image.create(9, 9, false, Image.FORMAT_RGBA8)
-	for y: int in range(9):
-		var row: String = rows[y]
-		for x: int in range(9):
-			img.set_pixel(x, y, col if row[x] == "x" else Color(0, 0, 0, 0))
-	return ImageTexture.create_from_image(img)
-
-
-## Ink that starts at its position and runs right (Label3D centers on it otherwise).
-func _ink_left(font_size: int, pixel: float, width: int) -> Label3D:
-	var l := _ink(font_size, pixel, width)
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return l
-
-
-func _paper(size: Vector2) -> MeshInstance3D:
-	var paper := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = size
-	paper.mesh = q
-	# a page torn from the same stained notebook as the map's to-do list
-	var pm := StandardMaterial3D.new()
-	pm.albedo_texture = PAGE_TEX
-	pm.albedo_color = Color(1.22, 1.16, 1.06)
-	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	pm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED     # always readable
-	pm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	paper.material_override = pm
-	return paper
-
-
-## Ink on paper: written by hand (the same hand as the map's to-do list), dark, wrapped to
-## `width` pixels (0 = no wrap).
-func _ink(font_size: int, pixel: float, width: int) -> Label3D:
-	var l := Label3D.new()
-	l.font = HAND
-	l.font_size = font_size
-	l.pixel_size = pixel
-	l.modulate = INK
-	l.outline_size = 0
-	l.shaded = false
-	l.double_sided = false
-	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	if width > 0:
-		l.width = width
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	return l
-
-
-func _fill_papers() -> void:
-	for i: int in range(_slot_labels.size()):
-		var info: Dictionary = _saves[i] if i < _saves.size() else {}
-		var l := _slot_labels[i]
-		if info.is_empty():
-			l.text = "%s\nempty" % ROMAN[i]
-			l.modulate = Color(INK, 0.4)
-		else:
-			l.text = "%s\n%s" % [ROMAN[i], str(info.get("circle_short", "The road")).capitalize()]
-			l.modulate = INK
-
-
-## The held page's writing for slot i.
-func _write_page(info: Dictionary, i: int) -> void:
+## What the note beside a round says: [title, value, how].
+func _round_tip(i: int) -> Array:
+	var info := _slot(i)
+	if info.is_empty():
+		return ["PARTIDA %s" % ROMAN[i], "Vacía", "Nada en esta recámara todavía. Haz clic para empezar aquí la partida nueva."]
 	var step := int(info.get("step", -1))
-	_held_title.text = "Run %s" % ROMAN[i]
-	_held_where.text = "%s\n%s" % [str(info.get("circle_short", "The road")).capitalize(),
-		"step %d" % (step + 1) if step >= 0 else "not set out"]
 	var when := Time.get_datetime_dict_from_unix_time(int(info.get("saved_at", 0)) + _utc_offset())
 	var deck: Array = info.get("deck", [])
 	var upgraded := 0
 	for c: Variant in deck:
 		if bool((c as Dictionary).get("upgraded", false)):
 			upgraded += 1
-	var rows := [
-		"%d / %d" % [int(info.get("current_health", 0)), int(info.get("max_health", 0))],
-		"%d coins" % int(info.get("gold", 0)),
-		"%d cards" % deck.size(),
-		"%d upgraded" % upgraded,
-		"%d places" % (info.get("completed_node_ids", []) as Array).size(),
-		"%02d/%02d %02d:%02d" % [int(when["day"]), int(when["month"]), int(when["hour"]), int(when["minute"])],
-	]
-	for r: int in range(_held_rows.size()):
-		_held_rows[r].text = rows[r]
-	_held_load.text = "Write over" if _overwrite else "Load"
-	_fit_underline(_held_load)
+	var where := str(info.get("circle_short", "El camino")).capitalize()
+	var lines := "Vida %d/%d, %d monedas
+%d cartas (%d mejoradas), %d lugares
+Guardada %02d/%02d %02d:%02d" % [
+		int(info.get("current_health", 0)), int(info.get("max_health", 0)), int(info.get("gold", 0)),
+		deck.size(), upgraded, (info.get("completed_node_ids", []) as Array).size(),
+		int(when["day"]), int(when["month"]), int(when["hour"]), int(when["minute"])]
+	var act := "Haz clic para botarla y hacer sitio a la nueva." if _overwrite else "Haz clic para cargarla."
+	return ["PARTIDA %s" % ROMAN[i], "%s, paso %d" % [where, step + 1] if step >= 0 else where, lines + "
+
+" + act]
+
+
+func _build_signpost() -> void:
+	var sign := (load(UM + "um_signpost.glb") as PackedScene).instantiate() as Node3D
+	sign.position = SIGN_AT
+	sign.scale = Vector3.ONE * SIGN_SCALE
+	# turned to face the porch camera (low, at his boots), so the planks read straight on
+	var to_cam: Vector3 = VIEWS["porch"][0] - SIGN_AT
+	sign.rotation.y = atan2(to_cam.x, to_cam.z)
+	_world.add_child(sign)
+	# the three top planks of the model (measured in Blender): where their words go
+	# the middle of each plank and its tilt (raycast on the model), so each word lies on its board
+	# (the second word a little lower, smaller and turned down: it stood off the top of its board)
+	var planks := [Vector3(0.02, 1.698, 0.06), Vector3(-0.04, 1.40, 0.06), Vector3(0.01, 1.123, 0.06)]
+	var tilts := [3.4, -3.4, -4.9]
+	var words := [["Nueva partida", _new_game], ["Cargar partida", func() -> void: _go_rounds(false)],
+		["Ajustes", _go_phono]]
+	for i: int in range(words.size()):
+		var nail := Node3D.new()
+		nail.position = planks[i]
+		sign.add_child(nail)
+		var l := _text(words[i][0], RYE, 64, 0.0019, CREAM, Vector3(0, 0, 0.035), nail)
+		l.outline_size = 8
+		l.outline_modulate = Color(0.08, 0.04, 0.02, 0.85)
+		_crisp(l, tilts[i])
+		if i == 1:
+			l.pixel_size *= 0.9
+		_planks.append(nail)
+		_plank_actions.append(words[i][1])
+		_add_target("porch", nail, Vector2(0.6, 0.09), words[i][1], has_saves if i == 1 else Callable())
+		_targets[_targets.size() - 1]["label"] = l
+	# Quit: the last plank, like the others (the skull hanging over it glows when you point at it)
+	_skull_light = OmniLight3D.new()
+	_skull_light.light_color = Color(1.0, 0.35, 0.1)
+	_skull_light.omni_range = 0.7
+	_skull_light.light_energy = 0.0
+	_skull_light.position = SKULL_AT + Vector3(0, 0.03, 0.12)
+	sign.add_child(_skull_light)
+	var nail4 := Node3D.new()
+	nail4.position = QUIT_WORD_AT
+	sign.add_child(nail4)
+	var q := _text("Salir", RYE, 64, 0.0019, CREAM, Vector3(0, 0, 0.0), nail4)
+	q.outline_size = 8
+	q.outline_modulate = Color(0.08, 0.04, 0.02, 0.85)
+	_crisp(q, -2.4)
+	_planks.append(nail4)
+	_plank_actions.append(_quit)
+	_add_target("porch", nail4, Vector2(0.3, 0.09), _quit)
+	_targets[_targets.size() - 1]["label"] = q
+	_targets[_targets.size() - 1]["quit"] = true
+
+
+## The signpost's words, sharp: they stay 3D words on the planks (in perspective, each tilted like
+## its board), but on a render layer of their own that the pixelated 3D view leaves out; a second
+## camera, a copy of the menu's, draws only them at full resolution over it (the pixel dither made
+## them hard to read; flat 2D words over the sign spilled off its slanted boards).
+const TEXT_LAYER := 1 << 15
+var _crisp_words: Array = []   # [Label3D]
+var _sign_shade: TextureRect     # a soft dark pool behind the signpost's words (the sky behind is busy)
+var _text_vp: SubViewport
+var _text_cam: Camera3D
+var _text_rect: TextureRect
+var _sign_font: FontVariation
+
+
+func _crisp(l: Label3D, tilt_deg: float) -> void:
+	if _text_vp == null:
+		_build_text_pass()
+	l.layers = TEXT_LAYER
+	if _sign_font == null:
+		_sign_font = FontVariation.new()
+		_sign_font.base_font = RYE
+		_sign_font.spacing_glyph = 5           # letters set apart, like painted on a board
+	l.font = _sign_font
+	l.rotation.z = deg_to_rad(tilt_deg)
+	# sharper glyphs for the full-resolution pass (same size on the plank)
+	l.pixel_size = l.pixel_size * float(l.font_size) / 96.0
+	l.font_size = 96
+	l.outline_size = 14
+	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_crisp_words.append(l)
+
+
+func _build_text_pass() -> void:
+	_camera.cull_mask &= ~TEXT_LAYER
+	_text_vp = SubViewport.new()
+	_text_vp.transparent_bg = true
+	_text_vp.msaa_3d = Viewport.MSAA_4X
+	_text_vp.world_3d = _viewport.find_world_3d()
+	_text_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(_text_vp)
+	_text_cam = Camera3D.new()
+	_text_cam.cull_mask = TEXT_LAYER
+	var env := Environment.new()
+	env.background_mode = Environment.BG_CLEAR_COLOR
+	_text_cam.environment = env
+	_text_vp.add_child(_text_cam)
+	_text_rect = TextureRect.new()
+	_text_rect.texture = _text_vp.get_texture()
+	_text_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var grit := ShaderMaterial.new()
+	grit.shader = preload("res://resources/shaders/sign_text_grit.gdshader")
+	var gn := NoiseTexture2D.new()
+	var gfn := FastNoiseLite.new()
+	gfn.frequency = 0.05
+	gn.noise = gfn
+	gn.seamless = true
+	grit.set_shader_parameter("noise", gn)
+	_text_rect.material = grit
+	_text_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_text_rect)
+	move_child(_text_rect, view.get_index() + 1)      # right over the 3D: under the fade, the title, the dialogs
+	var g := Gradient.new()
+	g.set_color(0, Color(0.02, 0.012, 0.01, 0.62))
+	g.set_color(1, Color(0.02, 0.012, 0.01, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	_sign_shade = TextureRect.new()
+	_sign_shade.texture = tex
+	_sign_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_sign_shade.stretch_mode = TextureRect.STRETCH_SCALE
+	_sign_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sign_shade.visible = false
+	add_child(_sign_shade)
+	move_child(_sign_shade, view.get_index() + 1)
+
+
+func _update_crisp() -> void:
+	if _text_vp == null:
+		return
+	_text_vp.size = Vector2i(maxi(int(size.x), 8), maxi(int(size.y), 8))
+	_text_cam.global_transform = _camera.global_transform
+	_text_cam.fov = _camera.fov
+	_text_cam.near = _camera.near
+	_text_cam.far = _camera.far
+	# only where the camera looks at the sign from outside (inside the Cantina its walls would
+	# hide it, and this pass draws over everything)
+	var shown := _station in ["porch", "quit", "phono", "rounds"]
+	_text_rect.visible = shown
+	# the dark pool behind the words, in the porch view
+	var box := Rect2()
+	var any := false
+	if shown and _station == "porch" and _place == "porch":
+		for l: Label3D in _crisp_words:
+			if not l.is_visible_in_tree() or _camera.is_position_behind(l.global_position):
+				continue
+			var a := _camera.unproject_position(l.global_position) * PIXEL_SHRINK
+			var r := Rect2(a - Vector2(90, 22), Vector2(180, 44))
+			box = r if not any else box.merge(r)
+			any = true
+	_sign_shade.visible = any
+	if any:
+		var grown := box.grow_individual(box.size.x * 0.3, box.size.y * 0.3, box.size.x * 0.3, box.size.y * 0.3)
+		_sign_shade.position = grown.position
+		_sign_shade.size = grown.size
+
+
+# ------------------------------------------------------------------ the Cantina, inside
+func _build_interior() -> void:
+	var L := INTERIOR
+	var dark := _mat(PLANKS, Color(0.4, 0.29, 0.22), 0.6)     # (the 1k planks: the old 512 px wall read blurry)
+	var floor_m := _mat(PLANKS_TEX, Color(0.55, 0.45, 0.38), 0.5)
+	var x0 := -3.4
+	var x1 := 0.6
+	var z1 := -9.0
+	_box(Vector3(x1 - x0, 0.04, -z1), Vector3((x0 + x1) * 0.5, PORCH_Y + 0.0, z1 * 0.5), floor_m, null, L)
+	for x: float in [x0, x1]:
+		_box(Vector3(0.1, 3.3, -z1), Vector3(x, PORCH_Y + 1.65, z1 * 0.5), dark, null, L)
+	_box(Vector3(x1 - x0, 3.3, 0.1), Vector3((x0 + x1) * 0.5, PORCH_Y + 1.65, z1), dark, null, L)
+	_box(Vector3(x1 - x0, 0.1, -z1), Vector3((x0 + x1) * 0.5, PORCH_Y + 3.3, z1 * 0.5), dark, null, L)
+	# the back bar along the right wall: shelves of bottles
+	for row: int in range(2):
+		var y := PORCH_Y + 1.25 + row * 0.5
+		_box(Vector3(0.28, 0.04, 3.2), Vector3(x1 - 0.2, y, -6.6), _mat(WOOD_TEX, Color(0.26, 0.17, 0.12), 0.8), null, L)
+		for k: int in range(6):
+			var b := _cyl(0.035, 0.04, 0.26, Vector3(x1 - 0.2, y + 0.15, -5.3 - k * 0.5 - row * 0.2),
+				_flat(Color(0.12, 0.2, 0.12) if k % 2 else Color(0.25, 0.14, 0.07)), null, L)
+			b.scale.y = 1.0 + 0.2 * sin(k * 2.3 + row)
+	_box(Vector3(0.6, 0.85, 0.05), Vector3(DOOR_X, PORCH_Y + 1.9, z1 + 0.06), _flat(Color(0.08, 0.05, 0.04)), null, L)
+	# the round table; the empty chair for you, and his: high-backed, too big for a man
+	var wood := _mat(WOOD_TEX, Color(0.42, 0.27, 0.16), 1.0)
+	_cyl(0.78, 0.78, 0.06, TABLE_AT + Vector3(0, TABLE_H, 0), wood, null, L)
+	_cyl(0.08, 0.12, TABLE_H, TABLE_AT + Vector3(0, TABLE_H * 0.5, 0), wood, null, L)
+	_cyl(0.35, 0.4, 0.04, TABLE_AT + Vector3(0, 0.02, 0), wood, null, L)
+	for z: float in [-DEVIL_BACK, 0.98]:
+		var his := z < 0.0
+		var c := TABLE_AT + Vector3(0, 0, z)
+		var seat := DEVIL_SEAT if his else 0.5
+		var w := 0.7 if his else 0.46
+		_box(Vector3(w, 0.06, 0.5), c + Vector3(0, seat, 0), wood, null, L)
+		for lx: float in [-w * 0.45, w * 0.45]:
+			for lz: float in [-0.21, 0.21]:
+				_box(Vector3(0.05, seat, 0.05), c + Vector3(lx, seat * 0.5, lz), wood, null, L)
+		var back := -1.0 if his else 1.0
+		var bh := 1.5 if his else 0.55
+		_box(Vector3(w, bh, 0.05), c + Vector3(0, seat + bh * 0.5, back * 0.24), wood, null, L)
+		if his:
+			for sx: float in [-1.0, 1.0]:      # the posts of his chair, ending in points
+				_cyl(0.0, 0.04, 0.3, c + Vector3(sx * w * 0.46, seat + bh + 0.15, back * 0.24), wood, null, L)
+	# cards and the deck, waiting
+	_box(Vector3(0.09, 0.03, 0.13), TABLE_AT + Vector3(0.25, TABLE_H + 0.07, 0.25), _flat(Color(0.8, 0.75, 0.66)), null, L)
+	# the Devil (Tripo, rigged in Mixamo; Mixamo's "Seated hands on table"): bigger than a man,
+	# leaning over the table at you
+	_devil = (load(UM + "um_devil.glb") as PackedScene).instantiate() as Node3D
+	_devil.scale = Vector3.ONE * DEVIL_SCALE
+	_devil.position = TABLE_AT + Vector3(0, 0, -DEVIL_BACK + 0.12)
+	_world.add_child(_devil)
+	_build_devil_eyes()
+	_set_layer(_devil, L)
+	var players := _devil.find_children("*", "AnimationPlayer", true, false)
+	if not players.is_empty():
+		_devil_anim = players[0]
+		for clip: String in ["sit_idle", "sit_lean"]:
+			if _devil_anim.has_animation(clip):
+				_devil_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
+	# the one lamp, straight over the table
+	_lamp = Node3D.new()
+	_lamp.position = TABLE_AT + Vector3(0, 3.25, 0)
+	_world.add_child(_lamp)
+	_cyl(0.006, 0.006, 0.9, Vector3(0, -0.45, 0), _flat(Color(0.06, 0.05, 0.04)), _lamp, L)
+	_cyl(0.06, 0.28, 0.2, Vector3(0, -0.98, 0), _flat(Color(0.2, 0.16, 0.1)), _lamp, L)
+	_cyl(0.05, 0.05, 0.05, Vector3(0, -1.08, 0), _flat(Color(1.0, 0.8, 0.5), 5.0), _lamp, L)
+	_lamp_spot = SpotLight3D.new()
+	_lamp_spot.light_color = Color(1.0, 0.75, 0.45)
+	_lamp_spot.light_energy = 7.5
+	var fill := OmniLight3D.new()
+	fill.light_color = Color(0.9, 0.55, 0.3)
+	fill.light_energy = 1.1
+	fill.omni_range = 6.0
+	fill.light_cull_mask = L
+	fill.position = Vector3(DOOR_X, PORCH_Y + 2.2, -1.2)
+	_world.add_child(fill)
+	# a cold light behind him at the table, so his white stands out of the dark
+	var rim := OmniLight3D.new()
+	rim.light_color = Color(0.75, 0.8, 1.0)
+	rim.light_energy = 3.0
+	rim.omni_range = 2.8
+	rim.light_cull_mask = L
+	rim.position = TABLE_AT + Vector3(0.35, 2.5, -DEVIL_BACK - 0.7)
+	# a candle in front of him: it lights his hands and, from below, under the hat brim
+	_cyl(0.025, 0.028, 0.16, TABLE_AT + Vector3(-0.18, TABLE_H + 0.11, -0.3), _flat(Color(0.75, 0.68, 0.55)), null, L)
+	_cyl(0.008, 0.012, 0.03, TABLE_AT + Vector3(-0.18, TABLE_H + 0.21, -0.3), _flat(Color(1.0, 0.55, 0.2), 6.0), null, L)
+	var candle := OmniLight3D.new()
+	candle.light_color = Color(1.0, 0.38, 0.12)
+	candle.light_energy = 2.6
+	candle.omni_range = 2.2
+	candle.light_cull_mask = L
+	candle.position = TABLE_AT + Vector3(-0.18, TABLE_H + 0.3, -0.2)
+	_world.add_child(candle)
+	_world.add_child(rim)
+	_lamp_spot.spot_range = 5.0
+	_lamp_spot.spot_angle = 42.0
+	_lamp_spot.shadow_enabled = true
+	_lamp_spot.light_cull_mask = L
+	_lamp_spot.position = Vector3(0, -1.08, 0)
+	_lamp_spot.rotation.x = -PI * 0.5
+	_lamp.add_child(_lamp_spot)
+	_lamp_glow = OmniLight3D.new()
+	_lamp_glow.light_color = Color(1.0, 0.6, 0.3)
+	_lamp_glow.light_energy = 0.5
+	_lamp_glow.omni_range = 5.5
+	_lamp_glow.light_cull_mask = L
+	_lamp_glow.position = Vector3(0, -1.2, 0)
+	_lamp.add_child(_lamp_glow)
+
+
+## His eyes: two coals under the hat brim, dark until you come in. And his head turns to follow
+## the one who comes in (a look-at on his head bone).
+func _build_devil_eyes() -> void:
+	var skel := _devil.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+	var head := -1
+	for b: int in range(skel.get_bone_count()):
+		if skel.get_bone_name(b).ends_with("Head"):
+			head = b
+	if head < 0:
+		return
+	var att := BoneAttachment3D.new()
+	att.bone_idx = head
+	skel.add_child(att)
+	var rest := skel.get_bone_global_rest(head)
+	# no face: a white glare where it should be, too bright to look into
+	var glare := MeshInstance3D.new()
+	var gq := QuadMesh.new()
+	gq.size = Vector2(0.09, 0.11)
+	glare.mesh = gq
+	var gm := ShaderMaterial.new()
+	gm.shader = GLARE_SHADER
+	glare.material_override = gm
+	glare.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var to_skel := Forastero.rig_to_skel(skel)
+	var face := rest.origin + to_skel.basis * DEVIL_FACE
+	glare.transform = rest.affine_inverse() * Transform3D(Basis(), face)
+	glare.visible = false                   # v2: his face is a grin in the dark, the glare would hide it
+	att.add_child(glare)
+	_devil_eyes.append(glare)
+	_devil_eye_light = OmniLight3D.new()
+	_devil_eye_light.light_color = Color(0.95, 0.95, 1.0)
+	_devil_eye_light.omni_range = 1.6
+	_devil_eye_light.light_energy = 0.0
+	_devil_eye_light.position = rest.affine_inverse() * (face + to_skel.basis * Vector3(0, 0, 0.06))
+	att.add_child(_devil_eye_light)
+	_devil_look = LookAtModifier3D.new()
+	_devil_look.bone = head
+	_devil_look.forward_axis = SkeletonModifier3D.BONE_AXIS_PLUS_Z
+	_devil_look.duration = 0.6
+	_devil_look.transition_type = Tween.TRANS_SINE
+	_devil_look.influence = 0.0
+	skel.add_child(_devil_look)
+	_devil_live = DevilLive.new()           # drums the table, tips his head; laughs when you come in
+	skel.add_child(_devil_live)
+	_devil_look.target_node = _devil_look.get_path_to(man_head())
+
+
+## Where the Devil looks: the Forastero's face (or, before he is built, the door).
+var _man_head: Node3D
+func man_head() -> Node3D:
+	if _man_head == null:
+		_man_head = Node3D.new()
+		_world.add_child(_man_head)
+		_man_head.global_position = Vector3(DOOR_X, PORCH_Y + 1.7, 0.0)
+	return _man_head
+
+
+func _play_devil(clip: String, _again := false) -> void:
+	if _devil_anim == null or not _devil_anim.has_animation(clip):
+		return
+	_devil_clip = clip
+	_devil_anim.play(clip, 1.2)              # slow: one seated pose into the other
+
+
+func _build_weather() -> void:
+	# ash coming down slow, like snow
+	var ash := CPUParticles3D.new()
+	ash.amount = 120
+	ash.lifetime = 14.0
+	ash.preprocess = 14.0
+	ash.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	ash.emission_box_extents = Vector3(18, 1, 16)
+	ash.position = Vector3(1, 9, 4)
+	ash.direction = Vector3(0.3, -1, 0)
+	ash.spread = 25.0
+	ash.gravity = Vector3(0.05, -0.12, 0)
+	ash.initial_velocity_min = 0.2
+	ash.initial_velocity_max = 0.5
+	var q := QuadMesh.new()
+	q.size = Vector2(0.035, 0.035)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = Color(0.42, 0.39, 0.37)
+	q.material = m
+	ash.mesh = q
+	_world.add_child(ash)
+	# moths round the lantern
+	var moths := CPUParticles3D.new()
+	moths.amount = 6
+	moths.lifetime = 5.0
+	moths.preprocess = 5.0
+	moths.position = Vector3(-0.35, PORCH_Y + 2.05, 1.85)
+	moths.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	moths.emission_sphere_radius = 0.25
+	moths.gravity = Vector3.ZERO
+	moths.radial_accel_min = -0.7
+	moths.radial_accel_max = -0.4
+	moths.tangential_accel_min = 0.5
+	moths.tangential_accel_max = 0.9
+	moths.initial_velocity_min = 0.0
+	moths.initial_velocity_max = 0.05
+	moths.local_coords = true
+	var mq := QuadMesh.new()
+	mq.size = Vector2(0.03, 0.02)
+	var mm := StandardMaterial3D.new()
+	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mm.albedo_color = Color(0.95, 0.88, 0.75)
+	mq.material = mm
+	moths.mesh = mq
+	_world.add_child(moths)
+
+
+## A drawn outline round the porch, the props, the inside (the outline shader as a second
+## pass); the land, the painted layers and the lights are left alone.
+func _ink_outline() -> void:
+	var ink := ShaderMaterial.new()
+	ink.shader = OUTLINE
+	ink.set_shader_parameter("grow", 0.012)
+	_ink_mat = ink
+	_hover_ink = ShaderMaterial.new()
+	_hover_ink.shader = OUTLINE
+	_hover_ink.set_shader_parameter("grow", 0.014)
+	_hover_ink.set_shader_parameter("color", Color(1.0, 0.5, 0.16, 1.0))
+	var done := {}
+	for n: Node in _world.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if _rim.is_ancestor_of(mi) or _layers.is_ancestor_of(mi) or man.is_ancestor_of(mi):
+			continue
+		if _rounds.any(func(r: Node3D) -> bool: return r.is_ancestor_of(mi)) or _gun.is_ancestor_of(mi):
+			continue
+		if mi.material_override is StandardMaterial3D:
+			var m := mi.material_override as StandardMaterial3D
+			if m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or m.emission_enabled or m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+				continue
+			if not done.has(m):
+				m.next_pass = ink
+				done[m] = true
+		elif mi.material_override == null and mi.mesh != null:
+			for s: int in range(mi.mesh.get_surface_count()):
+				var cur := mi.get_surface_override_material(s)
+				if cur != null:
+					cur.next_pass = ink     # already its own copy (the hover outline swaps it)
+					continue
+				var src := mi.get_active_material(s) as BaseMaterial3D
+				if src == null or src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+					continue
+				var c := src.duplicate() as BaseMaterial3D
+				c.next_pass = ink
+				mi.set_surface_override_material(s, c)
+	# the Forastero: a thick ink line of his own, so he reads as a drawing in 3D (measured on
+	# screen: his rig is in centimetres, a line grown in its own units came out invisible).
+	# Only his body (the Tripo mesh): the cigar and its coal stay without ink
+	var man_ink := ShaderMaterial.new()
+	man_ink.shader = OUTLINE_PX
+	man_ink.set_shader_parameter("width", MAN_INK_PX)
+	for n: Node in man.find_children("tripo*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		for s: int in range(mi.mesh.get_surface_count()):
+			var src := mi.get_active_material(s) as BaseMaterial3D
+			if src == null:
+				continue
+			var c := src.duplicate() as BaseMaterial3D
+			c.next_pass = man_ink
+			mi.set_surface_override_material(s, c)
+
+
+func _build_audio() -> void:
+	SettingsScript.ensure_buses()
+	_pit = AudioStreamPlayer.new()
+	var ps := PIT_SOUND.duplicate() as AudioStreamWAV
+	ps.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	ps.loop_begin = 0
+	ps.loop_end = int(ps.get_length() * ps.mix_rate)
+	_pit.stream = ps
+	_pit.volume_db = -5.0
+	add_child(_pit)
+	_static = AudioStreamPlayer.new()
+	var st := (load("res://assets/audio/menu/menu_static.wav") as AudioStreamWAV).duplicate() as AudioStreamWAV
+	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	st.loop_begin = 0
+	st.loop_end = int(st.get_length() * st.mix_rate)
+	_static.stream = st
+	add_child(_static)
+	_music = AudioStreamPlayer.new()
+	var ms := MUSIC.duplicate() as AudioStreamWAV
+	ms.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	ms.loop_begin = 0
+	ms.loop_end = int(ms.get_length() * ms.mix_rate)
+	_music.stream = ms
+	_music.bus = SettingsScript.MUSIC_BUS
+	add_child(_music)
+	_drone = AudioStreamPlayer.new()
+	var ds := DRONE.duplicate() as AudioStreamWAV
+	ds.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	ds.loop_begin = 0
+	ds.loop_end = int(ds.get_length() * ds.mix_rate)
+	_drone.stream = ds
+	_drone.bus = SettingsScript.MUSIC_BUS
+	add_child(_drone)
+
+
+func _sfx(key: String, db := 0.0, pitch := 1.0) -> void:
+	if not SFX_ON:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = SFX[key]
+	p.volume_db = db
+	p.pitch_scale = pitch
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.play()
+
+
+func _build_overlay() -> void:
+	_hits = Control.new()
+	_hits.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hits.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hits)
+	_sub = Label.new()
+	_sub.add_theme_font_override("font", TYPE)
+	_sub.add_theme_font_size_override("font_size", 30)
+	_sub.add_theme_color_override("font_color", Color(0.9, 0.86, 0.78))
+	_sub.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+	_sub.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_sub.offset_top = -120
+	_sub.offset_bottom = -70
+	_sub.offset_left = -500
+	_sub.offset_right = 500
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_sub)
+	# the hint: a small tag of paper at the bottom (shown while it has something to say)
+	_hint_tag = PanelContainer.new()
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = PAPER
+	ts.border_color = PEN
+	ts.set_border_width_all(2)
+	ts.content_margin_left = 16
+	ts.content_margin_right = 16
+	ts.content_margin_top = 5
+	ts.content_margin_bottom = 6
+	ts.shadow_color = Color(0, 0, 0, 0.5)
+	ts.shadow_size = 4
+	ts.shadow_offset = Vector2(3, 4)
+	_hint_tag.add_theme_stylebox_override("panel", ts)
+	_hint_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_tag.visible = false
+	add_child(_hint_tag)
+	_hint = Label.new()
+	_hint.add_theme_font_override("font", TYPE)
+	_hint.add_theme_font_size_override("font_size", 17)
+	_hint.add_theme_color_override("font_color", PEN)
+	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_tag.add_child(_hint)
+	_build_title()
+	_build_dialogs()
+	# the last frame of the shot we leave, laid over the view and dissolved away
+	_still = TextureRect.new()
+	_still.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_still.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_still.stretch_mode = TextureRect.STRETCH_SCALE
+	_still.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_still.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_still.visible = false
+	add_child(_still)
+	move_child(_still, view.get_index() + 1)
+	_fade = ColorRect.new()
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fade)
+	var debug := Button.new()
+	debug.text = "debug"
+	debug.flat = true
+	debug.focus_mode = Control.FOCUS_NONE
+	debug.add_theme_font_size_override("font_size", 14)
+	debug.add_theme_color_override("font_color", Color(0.42, 0.38, 0.33))
+	debug.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	debug.offset_left = -110
+	debug.offset_top = -46
+	debug.offset_right = -20
+	debug.offset_bottom = -14
+	debug.pressed.connect(func() -> void: debug_requested.emit())
+	add_child(debug)
 
 
 func _utc_offset() -> int:
 	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 
 
-## The saved runs, from SaveGame.peek() of each slot: the papers are rewritten, and "Load
+## The saved runs, from SaveGame.peek() of each slot: the posters are rewritten, and "Load
 ## Game" is greyed out when there is none.
 func set_saves(saves: Array) -> void:
 	_saves = saves
-	if not _slot_labels.is_empty():
-		_fill_papers()
+	if not _rounds.is_empty():
+		_fill_rounds()
 
 
 func has_saves() -> bool:
@@ -1507,228 +1620,911 @@ func has_saves() -> bool:
 	return false
 
 
-func _pick_slot(i: int) -> void:
-	_load_slot = i
-	_write_page(_saves[i], i)
-	_held_from = _slot_papers[i].global_transform
-	_held_t = 0.0
-	_held.visible = true
-	_slot_papers[i].visible = false
-	_turn("paper")
+## The name of the game, over the pit on the porch shot: bone letters that burn at the foot,
+## bitten by the heat (menu_title.gdshader), with a line of Dante under it.
+func _build_title() -> void:
+	var box := VBoxContainer.new()
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	box.offset_left = -900
+	box.offset_right = -70
+	box.offset_top = 40
+	box.add_theme_constant_override("separation", -8)
+	add_child(box)
+	_title = Label.new()
+	_title.text = TITLE
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ls := LabelSettings.new()
+	var wide := FontVariation.new()
+	wide.base_font = RYE
+	wide.spacing_glyph = 12      # (Pirata One, set wide: it reads as lettering on a sign)
+	ls.font = wide
+	ls.font_size = 96
+	ls.font_color = Color(1, 1, 1)
+	ls.outline_size = 14
+	ls.outline_color = Color(0.05, 0.015, 0.01)
+	ls.shadow_size = 0
+	ls.shadow_color = Color(0, 0, 0, 0.75)
+	ls.shadow_offset = Vector2(6, 8)
+	_title.label_settings = ls
+	var tm := ShaderMaterial.new()
+	tm.shader = preload("res://resources/shaders/menu_title.gdshader")
+	tm.set_shader_parameter("height", 150.0)
+	_title.material = tm
+	box.add_child(_title)
+	_title_sub = Label.new()
+	_title_sub.text = "lasciate ogne speranza"
+	_title_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_title_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ss := LabelSettings.new()
+	var airy := FontVariation.new()
+	airy.base_font = FELL
+	airy.spacing_glyph = 3
+	ss.font = airy
+	ss.font_size = 30
+	ss.font_color = Color(0.82, 0.62, 0.45, 0.85)
+	ss.outline_size = 6
+	ss.outline_color = Color(0.04, 0.02, 0.02, 0.8)
+	_title_sub.label_settings = ss
+	box.add_child(_title_sub)
 
 
-func _put_back() -> void:
-	_turn("drawer")
+# ------------------------------------------------------------------ settings
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	_volume = float(cfg.get_value("audio", "volume", 0.8))
+	_music_vol = float(cfg.get_value("audio", "music", 0.8))
+	_fullscreen = bool(cfg.get_value("video", "fullscreen", false))
+
+
+func _save_settings() -> void:
+	SettingsScript._apply(_volume, _fullscreen, _music_vol)
+	var cfg := ConfigFile.new()
+	cfg.set_value("audio", "volume", _volume)
+	cfg.set_value("audio", "music", _music_vol)
+	cfg.set_value("video", "fullscreen", _fullscreen)
+	cfg.save(SETTINGS_PATH)
+	_refresh_plate()
+
+
+func _step_setting(key: String, by: float) -> void:
+	if key == "volume":
+		_volume = clampf(snappedf(_volume + by, 0.1), 0.0, 1.0)
+	else:
+		_music_vol = clampf(snappedf(_music_vol + by, 0.1), 0.0, 1.0)
+	_sfx("crank", -12.0, 1.6)
+	_save_settings()
+
+
+func _refresh_plate() -> void:
+	if _vol_slider != null:
+		_vol_slider.set_value_no_signal(_volume)
+		_music_slider.set_value_no_signal(_music_vol)
+	if _card_label != null:
+		_card_label.text = "Pantalla completa" if _fullscreen else "Ventana"
+
+
+# ------------------------------------------------------------------ picking
+## Something on screen you can point at and click. `half`: half its size on its own plane.
+func _add_target(place: String, node: Node3D, half: Vector2, action: Callable, when := Callable()) -> void:
+	var hit := Control.new()
+	hit.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hits.add_child(hit)
+	_targets.append({"place": place, "node": node, "half": half, "action": action, "when": when,
+		"label": null, "plank": null, "edge": null, "heat": 0.0, "hit": hit})
+
+
+func _enabled(t: Dictionary) -> bool:
+	var when: Callable = t["when"]
+	return when.is_null() or bool(when.call())
+
+
+func _screen_rect(t: Dictionary) -> Rect2:
+	var n: Node3D = t["node"]
+	var h: Vector2 = t["half"]
+	var r := Rect2()
+	var first := true
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var w := n.global_transform * Vector3(c.x * h.x, c.y * h.y, 0)
+		if _camera.is_position_behind(w):
+			return Rect2()
+		var s := _camera.unproject_position(w) * PIXEL_SHRINK
+		if first:
+			r = Rect2(s, Vector2.ZERO)
+			first = false
+		else:
+			r = r.expand(s)
+	return r.grow(4.0)
+
+
+## For screenshots and tests: point at this target as if the mouse were on it (-1: the mouse).
+var force_hot := -1
+
+
+func _pick() -> void:
+	_hot = -1
+	if force_hot >= 0:
+		_hot = force_hot
+		return
+	if _busy or not is_visible_in_tree():
+		return
+	var m := get_local_mouse_position()
+	for i: int in range(_targets.size()):
+		var t: Dictionary = _targets[i]
+		if t["place"] != _place or not _enabled(t):
+			continue
+		var n: Node3D = t["node"]
+		if not n.is_visible_in_tree():
+			continue
+		if _screen_rect(t).has_point(m):
+			_hot = i
+
+
+func _gui_input(event: InputEvent) -> void:
+	# the phonograph: drag up or down on it, or turn the wheel over it, for the volume
+	var over_phono: bool = _hot >= 0 and (_targets[_hot] as Dictionary).has("static")
+	if event is InputEventMouseButton and event.pressed and over_phono and \
+			event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_set_volume(_volume + (0.05 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -0.05))
+		accept_event()
+		return
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not event.pressed:
+			_dragging_vol = false
+			return
+		_pick()
+		if _hot >= 0 and _targets[_hot].has("static"):
+			_dragging_vol = true
+			accept_event()
+			return
+		if _hot >= 0:
+			(_targets[_hot]["action"] as Callable).call()
+			accept_event()
+		return
+	if event is InputEventMouseMotion and _dragging_vol:
+		_set_volume(_volume - event.relative.y * 0.004)
+		accept_event()
+
+
+## The volume, from the phonograph: each notch of 5 % clicks, and the phonograph jumps.
+func _set_volume(v: float) -> void:
+	_volume = clampf(v, 0.0, 1.0)
+	var notch := roundi(_volume * 20.0)
+	if notch != _vol_step:
+		_vol_step = notch
+		_phono_kick = 1.0
+		_sfx("crank", -14.0 + _volume * 6.0, 0.8 + _volume * 0.8)
+	_save_settings()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F2:
+		camera_mode = "rail" if camera_mode == "orbit" else "orbit"
+		_hint.text = "cámara: " + camera_mode
+		get_viewport().set_input_as_handled()
+		return
+	var back: bool = (event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE) \
+		or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT)
+	if back and not _busy:
+		if _place == "confirm":
+			_keep_run()
+		elif _place == "rounds":
+			_overwrite = false
+			_hide_dialogs()
+			_back_to_post()
+		elif _place == "phono":
+			_back_to_post()
+		elif _place == "ledger" and _ledger.confirming:
+			_ledger.cancel_confirm()
+		elif _place in ["ledger", "settings"]:
+			_leave_ledger()
+		else:
+			return
+		get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ what he does
+func _wait(sec: float) -> void:
+	await get_tree().create_timer(sec).timeout
+
+
+func _begin() -> int:
+	_seq += 1
+	_busy = true
+	_hot = -1
+	return _seq
+
+
+func _set_view(key: String, snap := false) -> void:
+	_station = key
+	_cam_follow = Callable()
+	if snap:
+		var g := _shot(key)
+		_cam_pos = g[0]
+		_cam_look = g[1]
+		_cam_fov = g[2]
+		_cam_vel = Vector3.ZERO
+		_look_vel = Vector3.ZERO
+		var o := _orbit(key)
+		_oyaw = o[0]
+		_odist = o[1]
+		_oh = o[2]
+
+
+## What each place is about, for the orbit: the point the shot is on.
+func _station_target(key: String) -> Vector3:
+	match key:
+		"phono":
+			return Vector3(PHONO_AT.x - 0.05, PORCH_Y + 1.62, 0.02)
+		"rounds":
+			return CRATE_TOP
+		"door":
+			return Vector3(DOOR_X, PORCH_Y + 1.3, 0.0)
+		"quit":
+			return man.global_position + Vector3(sin(POST_YAW), 1.5, cos(POST_YAW)) * 3.0
+	return Vector3(InfernoRim.CENTER.x, -20.0, InfernoRim.CENTER.y)
+
+
+func _pivot() -> Vector3:
+	return POST_SPOT + Vector3(0, 1.4, 0)
+
+
+## The orbit round him for a place: [yaw of the camera round him, distance, height, fov].
+func _orbit(key: String) -> Array:
+	var pv := _pivot()
+	if key == "porch":
+		var c: Vector3 = VIEWS["porch"][0]
+		var d := c - pv
+		return [atan2(d.x, d.z), Vector2(d.x, d.z).length(), d.y, 52.0]
+	if key == "quit":
+		return [POST_YAW + 0.15, 2.3, 0.25, 50.0]
+	var t := _station_target(key)
+	var d := pv - t
+	var yaw := atan2(d.x, d.z)
+	match key:
+		"phono":
+			return [yaw + 0.35, 2.6, 0.35, 44.0]
+		"rounds":
+			return [yaw + 0.12, 1.6, 0.2, 30.0]
+		"door":
+			return [yaw + 0.18, 1.7, 0.3, 46.0]
+	return [yaw, 3.0, 0.4, 50.0]
+
+
+## The rail: in front of the porch, always looking the same way (into the porch and past
+## its end, to the pit); each place is a stop along it.
+const PORCH_LOOK := Vector3(5.8, 2.3, 1.6)
+const RAIL_DIR := Vector3(0.5, -0.32, -1.0)        # down and to the right: the pit is below the cliff
+## porch: down at his boots, looking up past him and the signpost to the sky over the pit
+## (the abyss's vortex fills the top of the screen, the glow of the pit on the horizon)
+const RAIL := {"porch": [1.0, 4.6, 58.0, PORCH_LOOK, 0.22],
+	"phono": [0.55, 2.35, 40.0, Vector3(-0.25, 1.45, 0.45), 1.95],
+	"rounds": [1.98, 1.05, 30.0, CRATE_TOP + Vector3(-0.02, 0.0, 0.0), 1.72],
+	"door": [-1.9, 3.6, 44.0, Vector3(-1.2, 1.3, 0.0), 2.25], "quit": [1.0, 4.9, 54.0, Vector3(4.6, 2.0, 1.8), 0.3]}   # quit: the porch view, a little wider (he stays smoking; the lights go out)
+
+
+## [camera position, look-at point, fov] for a place, in the current mode.
+func _shot(key: String) -> Array:
+	if camera_mode == "rail":
+		var r: Array = RAIL.get(key, RAIL["porch"])
+		var pos := Vector3(float(r[0]), float(r[4]) if r.size() > 4 else 1.75, float(r[1]))
+		var look: Vector3 = r[3] if r.size() > 3 else pos + RAIL_DIR.normalized() * 10.0
+		return [pos, look, float(r[2])]
+	var o := _orbit(key)
+	var pv := _pivot()
+	var pos := pv + Vector3(sin(o[0]) * o[1], o[2], cos(o[0]) * o[1])
+	var look: Vector3 = VIEWS["porch"][1] if key == "porch" else pv.lerp(_station_target(key), 0.72)
+	return [pos, look, float(o[3])]
 
 
 func _new_game() -> void:
 	_overwrite_slot = -1
 	if _saves.size() >= SLOTS_SHOWN and _saves.all(func(s: Dictionary) -> bool: return not s.is_empty()):
-		_open_drawer(true)       # no empty page: pick one to write over
+		_go_rounds(true)        # no empty slot left: pick the run to write over
 		return
-	_play()
+	_go_inside()
 
 
-func _open_drawer(overwrite: bool) -> void:
+## A hit: the view shakes a little.
+func _impact(strength := 1.0) -> void:
+	_shake = 0.025 * strength
+
+
+## Turn to a place: the camera swings there on a stiff spring (quick, a hair past, back).
+func _turn_to(key: String) -> void:
+	_station = key
+	_cam_follow = Callable()
+	_sfx("whoosh", -16.0, randf_range(0.9, 1.1))
+
+
+## Back to the porch: he is still at his post.
+func _back_to_post() -> void:
+	var s := _begin()
+	_hint.text = ""
+	man.look_target = null
+	man.visible = true
+	_turn_to("porch")       # (he stays as he is: no turning when you pick an option)
+	await _wait(0.3)
+	if s != _seq:
+		return
+	_place = "porch"
+	_busy = false
+
+
+func _go_phono() -> void:
+	var s := _begin()
+	_turn_to("phono")
+	await _wait(0.35)
+	if s != _seq:
+		return
+	_place = "settings"
+	_hint.text = ""
+	_ledger.show_settings(_volume, _music_vol, _fullscreen)
+	_busy = false
+
+
+func _go_rounds(overwrite: bool) -> void:
 	_overwrite = overwrite
-	_turn("drawer")
-
-
-## "Load" on the page, or "Write over" when the drawer was full for a new run.
-func _take_page() -> void:
-	if _overwrite:
-		_overwrite_slot = _load_slot
-		_overwrite = false
-		_play()
-	else:
-		_play(true)
-
-
-## Where the paper is held: in front of your eyes, facing you, a little tilted.
-func _held_pose() -> Transform3D:
-	var eye: Vector3 = VIEW_DRAWER[0]
-	var at := HOLD_AT
-	var t := Transform3D(Basis.looking_at(-(eye - at).normalized(), Vector3.UP), at)
-	return t.rotated_local(Vector3.FORWARD, 0.03)
-
-
-func _update_drawer(delta: float) -> void:
-	if _drawer == null:
+	var s := _begin()
+	man.visible = false        # (from over the crate only his hat showed, cut off at the bottom)
+	_turn_to("rounds")
+	await _wait(0.35)
+	if s != _seq:
 		return
-	var here := _place in ["drawer", "paper"]
-	_drawer_wait = _drawer_wait + delta if here else 0.0
-	var want := 1.0 if here and _drawer_wait > 0.3 else 0.0     # yanked once you face it
-	if want != _drawer_to:
-		_drawer_to = want
-		_drawer_from = _drawer_open
-		_drawer_anim = 0.0
-	_drawer_anim += delta
-	if _drawer_to > 0.5:
-		# open: it sticks a moment (a small jerk), then slides out and overshoots a hair
-		var u := clampf(_drawer_anim / 0.4, 0.0, 1.0)
-		var stick := 0.05 * sin(clampf(u / 0.2, 0.0, 1.0) * PI * 0.5)
-		var v := clampf((u - 0.2) / 0.8, 0.0, 1.0)
-		var back := 1.0 + 3.0 * pow(v - 1.0, 3.0) + 2.0 * pow(v - 1.0, 2.0)     # a hard overshoot
-		_drawer_open = lerpf(_drawer_from, 1.0, maxf(stick, back if v > 0.0 else 0.0))
-		if _drawer_anim - delta < 0.4 * 0.2 and _drawer_anim >= 0.4 * 0.2:
-			_shake = 0.012          # the yank
+	_place = "ledger"
+	_hint.text = ""
+	_ledger.show_saves(_ledger_rows(), overwrite)
+	_busy = false
+
+
+# ------------------------------------------------------------------ all three slots taken
+var _choices: Array[Label3D] = []      # chalked on the crate: "Throw it away", "Keep it"
+
+
+## When all three slots hold a run, the new one needs a chamber: the warning is a typed line, and
+## the confirmation is chalk on the crate (the round you picked held up over it).
+func _build_dialogs() -> void:
+	var words := [["Botarla", func() -> void: _take_round(_load_slot)], ["Guardarla", _keep_run]]
+	for k: int in range(words.size()):
+		var at := CRATE_TOP + Vector3(-0.08, 0.003, -0.02 + k * 0.11)
+		var l := _text(words[k][0], RYE, 40, 0.0013, Color(0.85, 0.8, 0.7), at)
+		l.rotation.x = -PI * 0.5
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		l.outline_size = 0
+		l.visible = false
+		_choices.append(l)
+		var hit := Node3D.new()
+		_world.add_child(hit)
+		hit.global_position = at + Vector3(0.12, 0.02, 0)
+		var to_cam: Vector3 = (_shot("rounds")[0] as Vector3) - hit.global_position
+		hit.rotation.y = atan2(to_cam.x, to_cam.z)
+		_add_target("confirm", hit, Vector2(0.15, 0.04), words[k][1])
+		_targets[_targets.size() - 1]["label"] = l
+
+
+## The pages: built once, over everything but the fade.
+func _build_ledger() -> void:
+	_ledger = MenuLedger.new()
+	add_child(_ledger)
+	move_child(_ledger, _fade.get_index())
+	_ledger.back.connect(_leave_ledger)
+	_ledger.ticked.connect(func() -> void: _sfx("knock", -22.0, 2.2))
+	_ledger.load_chosen.connect(func(i: int) -> void:
+		_ledger.close()
+		if _overwrite:
+			_place = "confirm"          # (asked on the page already)
+		else:
+			_place = "rounds"
+		_take_round(i))
+	_ledger.volume_changed.connect(_set_volume)
+	_ledger.music_changed.connect(func(v: float) -> void:
+		_music_vol = v
+		_save_settings())
+	_ledger.fullscreen_set.connect(func(on: bool) -> void:
+		_fullscreen = on
+		_sfx("knock", -6.0, 1.6)
+		_save_settings())
+
+
+func _leave_ledger() -> void:
+	_ledger.close()
+	_overwrite = false
+	_hide_dialogs()
+	_back_to_post()
+
+
+## One line per slot for the Load Game page: the numeral, where the run is, and its state.
+func _ledger_rows() -> Array:
+	var rows := []
+	for i: int in range(SLOTS_SHOWN):
+		var info := _slot(i)
+		if info.is_empty():
+			rows.append({"num": ROMAN[i], "title": "Vacía", "detail": "Sin partida guardada", "when": "", "empty": true})
+			continue
+		var step := int(info.get("step", -1))
+		var when := Time.get_datetime_dict_from_unix_time(int(info.get("saved_at", 0)) + _utc_offset())
+		var where := str(info.get("circle_short", "El camino")).capitalize()
+		rows.append({"num": ROMAN[i], "empty": false,
+			"title": "%s, paso %d" % [where, step + 1] if step >= 0 else where,
+			"detail": "%d/%d de vida, %d monedas, %d cartas" % [
+				int(info.get("current_health", 0)), int(info.get("max_health", 0)), int(info.get("gold", 0)),
+				(info.get("deck", []) as Array).size()],
+			"when": "%02d/%02d  %02d:%02d" % [int(when["day"]), int(when["month"]), int(when["hour"]), int(when["minute"])]})
+	return rows
+
+
+func _show_notice(on: bool) -> void:
+	if on:
+		_type_sub("No hay espacio libre. Elige qué partida reemplazar.")
+
+
+func _hide_dialogs() -> void:
+	for c: Label3D in _choices:
+		c.visible = false
+	_round_lift = -1
+
+
+## You picked the run to throw away: it comes up off the crate, and the crate asks.
+func _ask_erase(i: int) -> void:
+	_load_slot = i
+	var info := _slot(i)
+	var step := int(info.get("step", -1))
+	_round_lift = i
+	_type_sub("¿Borrar la partida %s (%s%s)?" % [ROMAN[i],
+		str(info.get("circle_short", "El camino")).capitalize(), ", paso %d" % (step + 1) if step >= 0 else ""])
+	for m: Label3D in _round_marks:
+		m.visible = false
+	for c: Label3D in _choices:
+		c.visible = true
+	_place = "confirm"
+	_sfx("knock", -8.0, 0.8)
+
+
+func _keep_run() -> void:
+	_hide_dialogs()
+	_place = "rounds"
+	_type_sub("No hay espacio libre. Elige qué partida reemplazar.")
+
+
+## Load: the round comes up off the crate and turns in the light, its name is written out,
+## the hammer is cocked, the camera goes down to the pit, and down you go.
+func _take_round(i: int) -> void:
+	_load_slot = i
+	if _overwrite and _place != "confirm":
+		_ask_erase(i)
+		return
+	if _overwrite:
+		_hide_dialogs()
+		_sub.text = ""
+		_overwrite_slot = i
+		_overwrite = false
+		_go_inside()
+		return
+	var s := _begin()
+	_place = "gone"
+	_hint.text = ""
+	_round_lift = i
+	var info := _slot(i)
+	_type_sub("Partida %s: %s" % [ROMAN[i], str(info.get("circle_short", "El camino")).capitalize()])
+	# the camera comes down over the revolver. Half-cock (the gate opens), a chamber clicks round
+	# to it; the round comes up off the crate, turns, and is pushed in from behind; the cylinder
+	# is spun (click-click-click... clack) and the hammer goes back.
+	# only the gun and the round in the shot: the chalk on the crate goes
+	for m: Label3D in _round_marks:
+		create_tween().tween_property(m, "modulate:a", 0.0, 0.25)
+	var axis := _drum.global_position
+	# from behind the cylinder, close: you see the chambers and the round going in
+	_cam_follow = func() -> Array: return [axis + Vector3(0.24, 0.2, 0.17), axis, 24.0]
+	_sfx("cock", -9.0, 0.75)
+	await _wait(0.3)
+	if s != _seq:
+		return
+	_turn_cylinder(-TAU / 6.0, 0.18)
+	_sfx("knock", -14.0, 2.6)
+	await _wait(0.3)
+	if s != _seq:
+		return
+	var r := _rounds[i]
+	_round_lift = -2                         # (the tweens move it now)
+	r.reparent(_drum)
+	var size := Vector3.ONE * 1.36           # a round's true size in the gun's own units: it fits the chamber
+	var point := Basis(Vector3(1, 0, 0), Vector3(0, 0, -1), Vector3(0, 1, 0)).scaled(size)   # its tip down the chamber
+	var mouth := CHAMBER.rotated(Vector3(0, 0, 1), -_cyl_angle) + Vector3(0, 0, 0.032)       # the back of the cylinder
+	var tw := create_tween()
+	tw.tween_property(r, "position", r.position + _drum.global_transform.basis.inverse() * Vector3(0, 0.1, 0), 0.22).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(r, "transform", Transform3D(point, mouth + Vector3(0, 0, 0.07)), 0.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(r, "transform", Transform3D(point, mouth), 0.14).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	await _wait(0.68)
+	if s != _seq:
+		return
+	_sfx("knock", -6.0, 2.0)                 # seated: it is in the chamber
+	_impact(0.15)
+	r.visible = false
+	await _wait(0.35)
+	if s != _seq:
+		return
+	_sfx("spin", -1.0)
+	# spun with the palm: a ratchet, a chamber at each click of the sound (quick, then slower), and
+	# the last one lands on a whole turn (the round back on top)
+	var settle := ceilf(_cyl_angle / TAU) * TAU + TAU * 2.0
+	var step := (settle - _cyl_angle) / SPIN_CLICKS.size()
+	var sp := create_tween()
+	var t0 := 0.0
+	for k: int in range(SPIN_CLICKS.size()):
+		var at: float = SPIN_CLICKS[k]
+		sp.tween_interval(maxf(at - t0, 0.0))
+		sp.tween_property(self, "_cyl_angle", _cyl_angle + step * (k + 1), 0.025)
+		t0 = at + 0.025
+	_gun_spin = 1.0
+	await _wait(1.05)
+	if s != _seq:
+		return
+	_sfx("cock", -2.0)
+	_impact(0.35)
+	await _wait(0.45)
+	if s != _seq:
+		return
+	_cam_follow = func() -> Array: return [Vector3(5.5, 2.4, 3.0), Vector3(InfernoRim.CENTER.x, -25.0, InfernoRim.CENTER.y), 46.0]
+	_sfx("whoosh", -12.0, 0.8)
+	_music_to = 0.0
+	_fade_rate = 1.6
+	_fade_to = 1.0
+	await _wait(0.8)
+	if s != _seq:
+		return
+	continue_requested.emit(_load_slot)
+
+
+## New Game: he walks to the door, the cigar in his hand; the camera comes in behind him,
+## at his back, closer and closer. He shoves the batwings open and walks in, and the camera
+## stops at the door: in there, at the table, the Devil lifts his head to him and his eyes
+## light. Then the doors slam shut in your face.
+## New Game: no long walk any more (it made the start slow): every eye in the dark opens on
+## him, the porch light gutters, and the page turns to the comic (prototype_ui plays it).
+func _go_inside() -> void:
+	var s := _begin()
+	_place = "gone"
+	_hint.text = ""
+	_music_to = 0.0
+	_drone_to = 1.0
+	_lamp_kill = 0.6
+	await _wait(1.1)
+	if s != _seq:
+		return
+	_fade_rate = 2.4
+	_fade_to = 1.0
+	await _wait(0.5)
+	if s != _seq:
+		return
+	man.stop()
+	play_requested.emit(_overwrite_slot)
+
+
+## In through the middle of the doorway (clear of the open leaves); once inside, a step to the side
+## of the table.
+func _through_door(s: int) -> void:
+	await _wait(0.25)
+	if s != _seq:
+		return
+	await man.walk_to(Vector3(DOOR_X, PORCH_Y, -1.1))
+	if s != _seq:
+		return
+	man.walk_to(Vector3(DOOR_X + 0.42, PORCH_Y, TABLE_AT.z + 1.9))
+
+
+## The camera at his back, `back` metres behind him and a little over his right shoulder,
+## looking where he goes.
+func _behind_him(back: float, height: float, fov: float) -> Array:
+	var fwd := Vector3(sin(man.rotation.y), 0, cos(man.rotation.y))
+	var right := fwd.cross(Vector3.UP)
+	var p := man.global_position
+	return [p - fwd * back + right * 0.35 + Vector3(0, height, 0), p + fwd * 4.0 + Vector3(0, 1.3, 0), fov]
+
+
+func _type_sub(text: String) -> void:
+	_sub.text = text
+	_sub.visible_ratio = 0.0
+	var tw := create_tween()
+	tw.tween_property(_sub, "visible_ratio", 1.0, 0.03 * text.length())
+
+
+func _drop_butt(at: Vector3, into: Variant = null) -> void:
+	if _butt != null:
+		_butt.queue_free()
+	_butt = Node3D.new()
+	_world.add_child(_butt)
+	_butt.global_position = at
+	var stick := _cyl(0.008, 0.008, 0.06, Vector3.ZERO, _flat(Color(0.3, 0.2, 0.12)), _butt)
+	stick.rotation.z = PI * 0.5
+	var ember := _cyl(0.009, 0.009, 0.008, Vector3(0.032, 0, 0), _flat(Color(1.0, 0.4, 0.1), 4.0), _butt)
+	ember.rotation.z = PI * 0.5
+	var land := at + man.global_transform.basis * Vector3(-1.2, 0, 0.9)
+	land.y = 0.012
+	var far := into != null
+	if far:
+		land = into
+	var arc := func(k: float) -> void:
+		if _butt == null:
+			return
+		var p := at.lerp(land, k)
+		p.y = lerpf(at.y, land.y, k * k if far else k) + sin(k * PI) * (0.7 if far else 0.45)
+		_butt.global_position = p
+		_butt.rotation.z = k * 12.0
+	var tw := create_tween()
+	tw.tween_method(arc, 0.0, 1.0, 1.6 if far else 0.4)
+
+
+## Quit: he walks off along the cliff into the dark, smoking, while the lanterns go out behind
+## him: at the end only the coal of his cigar, going away.
+func _quit() -> void:
+	var s := _begin()
+	_place = "gone"
+	_hint.text = ""
+	_turn_to("quit")
+	_music_to = 0.0
+	MusicDirector.stop(4.6)                  # the song goes with the lights, all the way to black
+	# he stays at his post, smoking (no walking off): only the lights go, then the dark
+	await _wait(1.2)
+	if s != _seq:
+		return
+	_lights_out = true                       # the lanterns gutter behind him, one by one
+	await _wait(2.2)
+	if s != _seq:
+		return
+	_fade_rate = 0.6
+	_fade_to = 1.0
+	await _wait(1.8)
+	if s != _seq:
+		return
+	get_tree().quit()
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_time += delta
+	if size.x > 0.0:
+		var m := get_local_mouse_position() / size * 2.0 - Vector2.ONE
+		_gaze = _gaze.lerp(m.clamp(Vector2(-1, -1), Vector2(1, 1)), 1.0 - exp(-delta * 2.0))
+	_pick()
+	_update_targets(delta)
+	_update_man(delta)
+	_update_scene(delta)
+	_update_camera(delta)
+	_update_audio(delta)
+	_layers.show_near(_place == "porch" and not _busy)
+	_layers.update(delta, _rim.flash)
+	_env.fog_light_color = FOG.lerp(Color(0.2, 0.18, 0.25), _rim.flash * 0.18)
+	_fade.color.a = move_toward(_fade.color.a, _fade_to, delta * _fade_rate)
+	var title_on := 1.0 if _place == "porch" and not _busy else 0.0
+	_title.modulate.a = move_toward(_title.modulate.a, title_on, delta * (1.5 if title_on > 0.5 else 4.0))
+	_title_sub.modulate.a = _title.modulate.a
+	_update_fidget(delta)
+	_update_tip(delta)
+	_update_crisp()
+	if _hint_tag != null:
+		_hint_tag.visible = _hint.text != ""
+		if _hint_tag.visible:
+			_hint_tag.reset_size()
+			_hint_tag.position = Vector2((size.x - _hint_tag.size.x) * 0.5, size.y - _hint_tag.size.y - 18.0)
+
+
+func _update_targets(delta: float) -> void:
+	for i: int in range(_targets.size()):
+		var t: Dictionary = _targets[i]
+		var hot := i == _hot
+		t["heat"] = move_toward(float(t["heat"]), 1.0 if hot else 0.0, delta * (7.0 if hot else 2.5))
+		var heat: float = t["heat"]
+		var l: Label3D = t["label"]
+		var enabled := _enabled(t)
+		if l != null:
+			if t["place"] in ["porch", "confirm"]:
+				l.modulate = CREAM.lerp(Color(1.0, 0.82, 0.55), heat) if enabled else ASH
+				l.outline_modulate = Color(0.08, 0.04, 0.02, 0.85).lerp(Color(EMBER, 0.95), heat)
+			else:
+				l.modulate = INK_RED.lerp(Color(0.9, 0.25, 0.05), heat)
+				l.scale = Vector3.ONE * (1.0 + 0.12 * heat)
+		if t["edge"] != null:
+			(t["edge"] as Node3D).visible = hot
+		if t["plank"] != null:
+			# the plank you point at rocks on its nail
+			var n: Node3D = t["plank"]
+			n.rotation.z = sin(_time * 7.0 + i) * 0.05 * heat
+	if _hot != _last_hot:
+		if _hot >= 0 and _targets[_hot]["place"] in ["porch", "rounds"]:
+			_sfx("knock", -10.0, randf_range(0.9, 1.25))     # the plank knocks on its nail
+		_last_hot = _hot
+	# the phonograph and the card glow when you point at them; the phonograph hisses
+	var hiss := false
+	for i: int in range(_targets.size()):
+		var t: Dictionary = _targets[i]
+		if t.has("mats"):
+			var on := i == _hot
+			for m: Material in t["mats"]:
+				m.next_pass = _hover_ink if on else _ink_mat
+			if on and t.has("static"):
+				hiss = true
+	for i: int in range(_targets.size()):
+		var t: Dictionary = _targets[i]
+		if t.has("glow"):
+			var lit := i == _hot or i == _round_lift
+			for m: Material in t["glow"]:
+				var bm := m as BaseMaterial3D
+				bm.emission_enabled = true
+				bm.emission = Color(1.0, 0.55, 0.2)
+				bm.emission_energy_multiplier = move_toward(bm.emission_energy_multiplier, 0.9 if lit else 0.0, delta * 5.0)
+	_static_gain = move_toward(_static_gain, 1.0 if (hiss or _dragging_vol) else 0.0, delta * 4.0)
+	if _waves != null:
+		var on := (hiss or _dragging_vol) and _volume > 0.01
+		_waves.emitting = on
+		_waves.speed_scale = 0.6 + _volume * 1.2
+		_waves.scale = Vector3.ONE * (0.5 + _volume * 0.9)
+		_wave_mat.albedo_color = Color(1, 1, 1, 0.25 + _volume * 0.75)
+	if _static != null:
+		if SFX_ON and _static_gain > 0.001 and not _static.playing:
+			_static.play()
+		_static.volume_db = linear_to_db(maxf(_static_gain, 0.0001)) - 14.0
+		if _static_gain <= 0.001 and _static.playing:
+			_static.stop()
+
+
+## While he waits on the porch he is never still: a look at you, a look down at the pit, a
+## hand to the hat, a hand to the gun.
+func _update_fidget(_delta: float) -> void:
+	pass
+
+
+func _end_fidget_hand(_side: String, _after: float) -> void:
+	pass
+
+
+func _floor_y(p: Vector3) -> float:
+	if p.z < 2.08 and p.x > -5.4 and p.x < 2.55:
+		return PORCH_Y
+	return 0.0 if Vector2(p.x + 1.0, p.z - 2.0).length() < 9.0 else _rim.height(p.x, p.z)
+
+
+func _update_man(delta: float) -> void:
+	if man == null:
+		return
+	man_head().global_position = man.global_position + Vector3(0, 1.75, 0)
+	var y := _floor_y(man.global_position)
+	man.global_position.y = lerpf(man.global_position.y, y, 1.0 - exp(-delta * 10.0))
+	# the round taken to load: up off the crate, turning in the light
+	for i: int in range(_rounds.size()):
+		if _round_lift == -2:
+			break
+		var r := _rounds[i]
+		var up := i == _round_lift
+		var base: Vector3 = r.get_meta("home")
+		r.position = r.position.lerp(base + (Vector3(0, 0.12, 0.04) if up else Vector3.ZERO), 1.0 - exp(-delta * 9.0))
+		if up:
+			r.rotation.y += delta * 5.0
+
+
+func _update_scene(delta: float) -> void:
+	var flick := 0.88 + 0.12 * sin(_time * 9.3) * sin(_time * 3.7 + 1.0)
+	_dark = move_toward(_dark, 1.0 if _lights_out else 0.0, delta * 0.4)
+	var alive := (1.0 - _dark) * (1.0 if _dark < 0.05 else 0.7 + 0.3 * sin(_time * 37.0))
+	_lantern_light.light_energy = 3.0 * flick * alive
+	_post_light.light_energy = 2.6 * (0.9 + 0.1 * sin(_time * 8.1 + 2.0) * sin(_time * 2.9)) * alive
+	for k: int in range(_edge_lights.size()):
+		_edge_lights[k].light_energy = 2.4 * (0.9 + 0.1 * sin(_time * 7.3 + k * 1.9) * sin(_time * 3.1 + k)) * alive
+	for k: int in range(_window_lights.size()):
+		_window_lights[k].light_energy = 0.9 * (0.92 + 0.08 * sin(_time * 5.1 + k * 2.0))
+	if _rocker != null:
+		_rocker.rotation.x = sin(_time * 0.9) * 0.035       # an empty rocking chair, in the wind
+	_lamp_flame.light_energy = 0.35 * (0.9 + 0.1 * sin(_time * 12.0))
+	# the card turns over (full screen face up)
+	_card_turn = move_toward(_card_turn, 0.0 if _fullscreen else 1.0, delta * 4.0)
+	var k := _card_turn * _card_turn * (3.0 - 2.0 * _card_turn)
+	_card.rotation.z = k * PI
+	_card.position.y = PHONO_AT.y + 0.704 + sin(k * PI) * 0.06
+	# the batwing doors: pushed, they swing; let go, they swing back and forth till they settle
+	# double-acting hinges with a spring in them: held by his hands they open without overshoot;
+	# let go, they swing back through shut, out, in, smaller each time (about one swing a second)
+	var want := 1.45 * _door_push
+	var damp := lerpf(2.2, 9.0, clampf(_door_push, 0.0, 1.0))
+	_door_v += ((want - _door_open) * 38.0 - _door_v * damp) * delta
+	_door_open += _door_v * delta
+	_leaves[0].rotation.y = _door_open
+	_leaves[1].rotation.y = -_door_open
+	# the heavy doors: folded back against the wall, or slammed shut (a hard stop, a bounce)
+	var swing := (1.0 - _doors_shut) * PI * 0.5
+	for d: int in range(_doors.size()):
+		_doors[d].rotation.y = swing if d == 0 else -swing
+	# the lamp over the table: it sways, and gutters when you come in
+	_lamp_kick = move_toward(_lamp_kick, 0.0, delta * 0.5)
+	_lamp.rotation.x = sin(_time * 0.8) * 0.05 + sin(_time * 3.1) * 0.09 * _lamp_kick
+	_lamp.rotation.z = sin(_time * 0.63 + 1.0) * 0.04
+	var e := 1.0
+	if _lamp_kill > 0.0:
+		_lamp_kill = maxf(0.0, _lamp_kill - delta * 0.7)
+		var g := 1.0 - _lamp_kill
+		e = clampf(g * 1.3 - 0.2 + 0.4 * sin(_time * 40.0) * _lamp_kill, 0.05, 1.0)
+	_lamp_spot.light_energy = 7.5 * e * (0.95 + 0.05 * sin(_time * 11.0))
+	_lamp_glow.light_energy = 0.5 * e
+	# the Devil: his eyes kindle, his head comes round to the one coming in
+	_devil_glare = move_toward(_devil_glare, _devil_glare_to, delta * 1.6)
+	var glow := (0.35 + 0.65 * _devil_glare) * (0.92 + 0.08 * sin(_time * 5.0))
+	for g: MeshInstance3D in _devil_eyes:
+		(g.material_override as ShaderMaterial).set_shader_parameter("power", glow)
+	if _devil_eye_light != null:
+		_devil_eye_light.light_energy = 1.5 * glow
+	if _devil_look != null:
+		_devil_look.influence = move_toward(_devil_look.influence, _devil_look_to * 0.9, delta * 1.2)
+	# the skull's sockets smoulder; pointed at, they flare
+	var skull_hot := 0.0
+	for t: Dictionary in _targets:
+		if t.has("quit"):
+			skull_hot = float(t["heat"])
+	_skull_light.light_energy = 1.4 * skull_hot
+	# the revolver: its cylinder spins down; the gun rattles a little with it
+	_gun_spin = move_toward(_gun_spin, 0.0, delta * 1.0)
+	if _drum != null:
+		_drum.rotation.z = _cyl_angle
+	if _gun != null:
+		var tick := absf(sin(_cyl_angle * 3.0)) * _gun_spin
+		_gun.transform = _gun_home * Transform3D(Basis(Vector3(0, 0, 1), tick * 0.025), Vector3.ZERO)
+	# the phonograph jumps a little at each notch of the volume
+	_phono_kick = move_toward(_phono_kick, 0.0, delta * 4.0)
+	_phono.scale = Vector3.ONE * (1.0 + 0.04 * sin(_phono_kick * PI * 3.0) * _phono_kick)
+
+
+func _update_camera(delta: float) -> void:
+	var dt := minf(delta, 0.05)
+	var goal: Array
+	if _cam_follow.is_valid():
+		goal = _cam_follow.call()
+		_spring_pos(goal[0], dt)
+	elif camera_mode == "orbit":
+		# round him: the angle springs, so the camera arcs instead of cutting through him
+		var o := _orbit(_station)
+		var dy := wrapf(float(o[0]) - _oyaw, -PI, PI)
+		_oyaw_v += (dy * STIFF - _oyaw_v * DAMP) * dt
+		_oyaw += _oyaw_v * dt
+		_odist_v += ((float(o[1]) - _odist) * STIFF - _odist_v * DAMP) * dt
+		_odist += _odist_v * dt
+		_oh_v += ((float(o[2]) - _oh) * STIFF - _oh_v * DAMP) * dt
+		_oh += _oh_v * dt
+		goal = _shot(_station)
+		_cam_pos = _pivot() + Vector3(sin(_oyaw) * _odist, _oh, cos(_oyaw) * _odist)
 	else:
-		# slammed: it speeds up all the way in, bangs, bounces a hair
-		var u := clampf(_drawer_anim / 0.38, 0.0, 1.0)
-		_drawer_open = lerpf(_drawer_from, 0.0, pow(u, 2.2))
-		if u >= 1.0:
-			var b2 := _drawer_anim - 0.38
-			if b2 < delta and _drawer_from > 0.3:
-				_shake = 0.03
-			_drawer_open = 0.03 * sin(clampf(b2 / 0.16, 0.0, 1.0) * PI) * float(_drawer_from > 0.3)
-	_drawer.position.z = DRESSER_AT.z + _drawer_open * DRAWER_OUT
+		goal = _shot(_station)
+		_spring_pos(goal[0], dt)
+	_look_vel += ((goal[1] - _cam_look) * STIFF - _look_vel * DAMP) * dt
+	_cam_look += _look_vel * dt
+	_fov_vel += ((float(goal[2]) - _cam_fov) * STIFF - _fov_vel * DAMP) * dt
+	_cam_fov += _fov_vel * dt
+	var right := (_cam_look - _cam_pos).cross(Vector3.UP).normalized()
+	var drift := 1.0 if _place == "porch" and not _busy else 0.35
+	var gaze := (right * _gaze.x * 0.35 + Vector3.UP * -_gaze.y * 0.18) * drift
+	var sway := Vector3(sin(_time * 0.31) * 0.03, sin(_time * 0.47) * 0.018, 0)
 	_shake = move_toward(_shake, 0.0, delta * 0.12)
-	# walking out with it: it goes in your pocket
-	if _place == "door" and _held != null and _held.visible:
-		_held.visible = false
-		_slot_papers[_load_slot].visible = true
-	# the paper you picked up rises to your eyes, or goes back down into the drawer
-	if _held != null and _held.visible:
-		var up := _place == "paper"
-		_held_t = move_toward(_held_t, 1.0 if up else 0.0, delta * 1.7)
-		var s := _held_t * _held_t * (3.0 - 2.0 * _held_t)
-		var from := _slot_papers[_load_slot].global_transform if _load_slot >= 0 else _held_from
-		var to := _held_pose()
-		var lift := from.origin + Vector3(0, 0.42, 0.04)          # up out of the drawer first
-		var pos := from.origin.lerp(lift, s).lerp(lift.lerp(to.origin, s), s)
-		var rot := from.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), s)
-		_held.global_transform = Transform3D(Basis(rot), pos)
-		_held.scale = Vector3.ONE * lerpf(0.42, 1.0, s)
-		if not up and _held_t <= 0.0:
-			_held.visible = false
-			_slot_papers[_load_slot].visible = true
+	var jolt := Vector3(sin(_time * 90.0), cos(_time * 73.0), 0) * _shake
+	_camera.fov = clampf(_cam_fov, 10.0, 90.0)
+	_camera.look_at_from_position(_cam_pos + sway + gaze * 0.25 + jolt, _cam_look + gaze + sway * 0.5 + jolt)
 
 
-# ------------------------------------------------------------------ the night outside, in depth
-## Between the door and the painted horizon: low ridges one behind the other, each paler and
-## bluer than the one in front (the air between), mesquite thickets and trees crowding both
-## sides of the road, near ones dark and sharp, far ones fading, and grass along the way.
-func _build_depth() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1879
-	var noise := FastNoiseLite.new()
-	noise.seed = 9
-	noise.frequency = 0.05
-	var near_col := Color(0.07, 0.075, 0.1)
-	var far_col := Color(0.12, 0.14, 0.22)
-	# ridges: x (distance), height, how rough
-	for r: Array in [[17.0, 1.4, 0.6], [24.0, 2.6, 1.0], [31.0, 3.8, 1.4], [38.0, 5.5, 2.0]]:
-		var x: float = r[0]
-		var col := near_col.lerp(far_col, (x - 17.0) / 21.0)
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var n := 90
-		for i: int in range(n):
-			var z0 := -60.0 + i * 120.0 / n
-			var z1 := -60.0 + (i + 1) * 120.0 / n
-			# a gap where the road runs through, the ridge rising away from it
-			var h0: float = (float(r[1]) + noise.get_noise_2d(x * 3.0, z0) * float(r[2])) * smoothstep(1.5, 9.0, absf(z0))
-			var h1: float = (float(r[1]) + noise.get_noise_2d(x * 3.0, z1) * float(r[2])) * smoothstep(1.5, 9.0, absf(z1))
-			for v: Vector3 in [Vector3(x, -0.5, z0), Vector3(x, h0, z0), Vector3(x, h1, z1),
-					Vector3(x, -0.5, z0), Vector3(x, h1, z1), Vector3(x, -0.5, z1)]:
-				st.add_vertex(DOOR_AT + v)
-		st.generate_normals()          # the texture is laid by facing (triplanar)
-		var ridge := MeshInstance3D.new()
-		ridge.mesh = st.commit()
-		# the cave rock texture, washed toward the air's blue the farther back it stands
-		var m := _flat(col * 2.6, true)
-		m.albedo_texture = preload("res://assets/textures/zones/cave_rock.png")
-		m.uv1_triplanar = true
-		m.uv1_world_triplanar = true
-		m.uv1_scale = Vector3.ONE * lerpf(0.35, 0.14, (x - 17.0) / 21.0)
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		ridge.material_override = m
-		_world.add_child(ridge)
-	# mesquite: a dead tree's twisted trunk with dark, ragged crowns of leaves
-	var leaf_near := Color(0.1, 0.13, 0.1)
-	var tree_scene := preload("res://assets/models/zones/rest_point/rp_tree.glb") as PackedScene
-	var placed := 0
-	while placed < 46:
-		var x := rng.randf_range(3.0, 36.0)
-		var side := 1.0 if rng.randf() < 0.5 else -1.0
-		var z := side * rng.randf_range(2.6, 4.0 + x * 0.5)
-		if Vector2(x, z).distance_to(Vector2(21.0, 5.5)) < 2.0:
-			continue          # leave the far campfire clear
-		var fade := smoothstep(4.0, 36.0, x)
-		var col := leaf_near.lerp(far_col, fade * 0.8)
-		var tree := tree_scene.instantiate() as Node3D
-		_world.add_child(tree)
-		var s := rng.randf_range(0.6, 1.1)
-		tree.position = DOOR_AT + Vector3(x, 0, z)
-		tree.rotation.y = rng.randf() * TAU
-		tree.scale = Vector3.ONE * s
-		var bark := _flat(Color(0.1, 0.09, 0.09).lerp(far_col, fade * 0.8))
-		for node in tree.find_children("*", "MeshInstance3D", true, false):
-			(node as MeshInstance3D).material_override = bark
-		# its crown: a few squashed, faceted blobs round the top of the branches
-		var leaves := _flat(col)
-		for k: int in range(rng.randi_range(4, 7)):
-			var blob := MeshInstance3D.new()
-			var sm := SphereMesh.new()
-			sm.radius = rng.randf_range(0.35, 0.6) * s
-			sm.height = sm.radius * 1.1
-			sm.radial_segments = 7
-			sm.rings = 4
-			blob.mesh = sm
-			blob.material_override = leaves
-			blob.position = DOOR_AT + Vector3(x, 0, z) + Vector3(rng.randf_range(-0.7, 0.7), rng.randf_range(1.9, 2.6), rng.randf_range(-0.7, 0.7)) * s
-			_world.add_child(blob)
-		placed += 1
-	# thickets: low clumps of brush between the trees, thick by the road, all the way back
-	var clump := SphereMesh.new()
-	clump.radius = 0.35
-	clump.height = 0.45
-	clump.radial_segments = 6
-	clump.rings = 3
-	var spots: Array[Transform3D] = []
-	for k: int in range(260):
-		var x := rng.randf_range(1.5, 40.0)
-		var z := (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(1.5, 3.0 + x * 0.6)
-		var sc := rng.randf_range(0.6, 1.6) * (1.0 + x * 0.02)
-		spots.append(Transform3D(Basis.from_scale(Vector3(sc * 1.3, sc, sc * 1.3)), DOOR_AT + Vector3(x, 0.12 * sc, z)))
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = clump
-	mm.instance_count = spots.size()
-	for k: int in range(spots.size()):
-		mm.set_instance_transform(k, spots[k])
-		var fade := smoothstep(2.0, 40.0, spots[k].origin.x - DOOR_AT.x)
-		mm.set_instance_color(k, Color(0.11, 0.13, 0.1).lerp(far_col, fade * 0.85) * rng.randf_range(0.8, 1.2))
-	var mmi := MultiMeshInstance3D.new()
-	mmi.multimesh = mm
-	var cm := StandardMaterial3D.new()
-	cm.vertex_color_use_as_albedo = true
-	cm.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	mmi.material_override = cm
-	_world.add_child(mmi)
-	# grass along the road, catching the lamplight
-	var blade := QuadMesh.new()
-	blade.size = Vector2(0.05, 0.3)
-	var gspots: Array[Transform3D] = []
-	for k: int in range(900):
-		var x := rng.randf_range(0.8, 30.0)
-		var z := (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(0.9, 4.0)
-		var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.FORWARD, rng.randf_range(-0.4, 0.4))
-		gspots.append(Transform3D(b.scaled(Vector3.ONE * rng.randf_range(0.6, 1.4)), DOOR_AT + Vector3(x, 0.12, z)))
-	var gm := MultiMesh.new()
-	gm.transform_format = MultiMesh.TRANSFORM_3D
-	gm.mesh = blade
-	gm.instance_count = gspots.size()
-	for k: int in range(gspots.size()):
-		gm.set_instance_transform(k, gspots[k])
-	var gmi := MultiMeshInstance3D.new()
-	gmi.multimesh = gm
-	var grass := StandardMaterial3D.new()
-	grass.albedo_color = Color(0.3, 0.32, 0.24)
-	grass.diffuse_mode = BaseMaterial3D.DIFFUSE_TOON
-	grass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	gmi.material_override = grass
-	gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_world.add_child(gmi)
+func _spring_pos(to: Vector3, dt: float) -> void:
+	_cam_vel += ((to - _cam_pos) * STIFF - _cam_vel * DAMP) * dt
+	_cam_pos += _cam_vel * dt
+
+
+func _update_audio(delta: float) -> void:
+	_music_gain = move_toward(_music_gain, _music_to, delta * 0.8)
+	_drone_gain = move_toward(_drone_gain, _drone_to, delta * 0.6)
+	# the record is on the porch: closer to it, louder; inside, muffled and gone
+	var d := _cam_pos.distance_to(Vector3(DOOR_X, 1.5, -1.0))
+	var near := clampf(4.0 / maxf(d, 0.5), 0.8, 1.0)
+	_music.volume_db = linear_to_db(maxf(_music_gain * near, 0.0001))
+	_pit.volume_db = linear_to_db(maxf(_music_gain, 0.0001)) - 5.0
+	_music_kick = move_toward(_music_kick, 0.0, delta * 0.9)
+	_music.pitch_scale = 1.0 + _music_kick
+	if _drone_gain > 0.001 and not _drone.playing:
+		_drone.play()
+	_drone.volume_db = linear_to_db(maxf(_drone_gain, 0.0001))
