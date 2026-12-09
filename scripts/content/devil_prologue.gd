@@ -104,22 +104,41 @@ const MARKED_ASK_NONE: Array[String] = [
 	"Este color. ¿Te falta?",
 ]
 
-## One per round while the hand lasts (the last one repeats).
+## One per round while the hand lasts (the last one repeats): only when nothing in the round
+## earned a reaction of its own (REACTIONS).
 const TAUNTS: Array[String] = [
-	"Juegas bonito. Como un cordero.",
-	"La deuda crece.",
-	"Tómate tu tiempo. Yo tengo toda la eternidad.",
-	"Cada carta que tiras ya era mía.",
-	"Respira. Te quedan pocas.",
+	"Te toca.",
+	"Sigue.",
+	"¿Y bien?",
+	"Vas perdiendo.",
+	"Te quedan pocas.",
 	"Ya casi.",
 ]
 
 ## Said when the player lands a hit on him (he never really drops).
 const HIT_TAUNTS: Array[String] = [
-	"Cosquillas.",
-	"Casi lo sentí.",
-	"Sigue. Me divierte.",
+	"Bien jugado.",
+	"Eso me lo anoto.",
+	"No te acostumbres.",
 ]
+
+## Quick, short reactions to what just happened at the table (the table says them the moment
+## it happens). Plain talk: a card player commenting the hand, not a villain monologue.
+const REACTIONS := {
+	"ate": ["Bien jugado.", "Eso me lo anoto.", "Vaya, sí sabes jugar.", "No te acostumbres."],
+	"combo": ["Mira tú.", "Buena esa.", "No está mal.", "Eso estuvo bueno."],
+	"streak": ["Vas bien. No dura.", "Racha de novato.", "A ver cuánto aguantas."],
+	"drew": ["¿Nada?", "Mala mano.", "Roba, roba."],
+	"fed": ["Come.", "Cómetelas.", "Eso dolió, ¿no?", "Para ti."],
+	"stole": ["Gracias.", "Esta me sirve más a mí.", "Mía."],
+	"timeout": ["Decide más rápido.", "Se te fue el tiempo.", "No tengo toda la noche."],
+	"uno_you": ["Una sola. Veamos.", "Te queda una."],
+}
+
+
+static func react(kind: String) -> String:
+	var lines: Array = REACTIONS.get(kind, [])
+	return lines.pick_random() if not lines.is_empty() else ""
 
 ## After the inevitable loss; then the map run begins.
 const OUTRO: Array[Dictionary] = [

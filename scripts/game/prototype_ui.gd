@@ -474,6 +474,8 @@ func _after_prologue_action(previous_enemy_health: int) -> void:
 			return
 		if await _check_tutorial():
 			return
+		if table_stage.barked_this_round:
+			return             # (he already said his piece the moment it happened)
 		if encounter.enemy_health < previous_enemy_health and randf() < 0.35:
 			dialogue.bark(DevilPrologue.hit_taunt(), DevilPrologue.DEVIL)
 		else:

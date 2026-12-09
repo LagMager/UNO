@@ -85,6 +85,15 @@ var _preview_key := ""
 
 
 const SoulHudScript := preload("res://scripts/game/ui/soul_hud.gd")
+const DevilLines := preload("res://scripts/content/devil_prologue.gd")
+## He has already said something about this round (prototype_ui then skips its round taunt).
+var barked_this_round := false
+## Your turn has a fuse: when it burns out you draw and pass on your own.
+const TURN_TIME := 12.0
+var _turn_left := TURN_TIME
+var _tick_at := 0
+var _timed_out := false   # the draw that comes is the fuse's: he comments the clock, not the draw
+var _fuse: Control
 const Encounter := preload("res://scripts/game/encounter.gd")
 ## Your soul (the chips, up top) and the ledger of what happened (soul_hud.gd).
 var soul: Control
@@ -189,6 +198,8 @@ func _ready() -> void:
 	_preview_text = slip[1]
 	_streak_label = _note_label(26, Color("#ffc46a"))
 	_streak_label.add_theme_font_override("font", preload("res://assets/fonts/IMFellEnglish-Regular.ttf"))
+	_fuse = _layer()
+	_fuse.draw.connect(_draw_fuse)
 	_charge_label = Label.new()
 	_charge_label.add_theme_font_override("font", FELL)
 	_charge_label.add_theme_font_size_override("font_size", 17)
@@ -274,6 +285,7 @@ func _process(delta: float) -> void:
 	_fists_front.queue_redraw()
 	_update_chip_label(delta)
 	_update_notes(delta)
+	_update_fuse(delta)
 	_update_deck_hover()
 	_ind_pop = move_toward(_ind_pop, 0.0, delta * 3.0)
 	_indicator.queue_redraw()
@@ -674,6 +686,7 @@ func _deal_tempo(on: bool) -> void:
 func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, from_rect: Rect2, player_drew: bool) -> void:
 	_run += 1
 	var run := _run
+	barked_this_round = false
 	for child in _fly.get_children():
 		child.queue_free()
 	_set_busy(true)
@@ -756,6 +769,7 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 		_release_smooth(hs, 0.5)
 		duel.play_side = "R"
 		_land(player_card)
+		_combo_fx(encounter)
 		if bets.get(player_card.get_instance_id(), "") == "player":
 			duel.pot_bet(true)                        # your chip goes in with it
 		if enemy_damage > 0 and not eats:
@@ -780,6 +794,7 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 				await _pot_to(true, int(penalties[player_card.get_instance_id()].get("pot", 0)))
 				if bonus > 0 and run == _run:
 					_caption_show("¡Racha! +%d" % bonus)
+				_react("ate")
 				if eats and run == _run:
 					var hurt := enemy_penalty_drawn + bonus
 					var back := mini(healed_left, hurt)
@@ -807,6 +822,8 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			await _wait(0.3)
 	elif player_drew:
 		soul.log_line("Robas una carta y pasas el turno")
+		_react("timeout" if _timed_out else "drew")
+		_timed_out = false
 		# (not "the hand grew": a steal in the same round keeps it the same size)
 		var drawn: Card = encounter.last_drawn
 		if drawn != null and encounter.player_hand.has(drawn):
@@ -937,6 +954,7 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 	for card: Card in stolen:
 		# your best card leaves your hand for his
 		soul.log_line("Te roba tu %s" % card.get_label(), "cheat")
+		_react("stole")
 		_power_flash()
 		_nudge(-1, Vector2(-20, 30), 0.7)    # your hands jerk as it is torn out
 		_nudge(1, Vector2(20, 30), 0.7)
@@ -986,6 +1004,7 @@ func _penalty_on_you(card: Card, pen: Dictionary, encounter: RefCounted) -> void
 	await _wait(0.22)
 	if run != _run: return
 	soul.log_line("Te hace robar %d" % n, "bad")
+	_react("fed")
 	set_hand_pose(1, "grip")
 	for drawn: Card in pen["drawn"]:
 		if not encounter.player_hand.has(drawn):
@@ -1088,6 +1107,8 @@ func _set_busy(value: bool) -> void:
 	if _animating != value:
 		_animating = value
 		busy_changed.emit(value)
+		if not value:
+			_turn_left = TURN_TIME      # a fresh fuse for every turn of yours
 	duel.base_time_scale = TEMPO if value else 1.0
 	if _uno_state == "" and Engine.time_scale > 0.5:
 		Engine.time_scale = duel.base_time_scale
@@ -1470,6 +1491,99 @@ func _tone_bbcode(lines: Array[String], dark_paper: bool) -> String:
 ".join(rows)
 
 
+## He comments what just happened, at once, in his bubble (once a round: never a monologue).
+func _react(kind: String) -> void:
+	if barked_this_round or duel.rival_kind != "diablo":
+		return
+	var line := DevilLines.react(kind)
+	if line != "":
+		barked_this_round = true
+		devil_bark.emit(line)
+
+
+## Your card made a combo, or your streak hit a mark: it lands with weight (a slam, a gold flash,
+## a rising run of chips, the word punched onto the screen).
+func _combo_fx(encounter: RefCounted) -> void:
+	var st: int = encounter.streak
+	var combo: String = encounter.last_combo
+	var milestone := st == 3 or st == 5 or st == 7 or st >= 9
+	if combo == "" and not milestone:
+		return
+	if combo != "":
+		_caption_show("¡Mismo número!" if combo == "number" else "¡Cadena!")
+		_popup("+2 racha", duel.chips_screen_pos() + Vector2(40, -20))
+		_react("combo")
+	else:
+		_caption_show("¡Racha x%d!" % st)
+		_react("streak")
+	duel.impact(0.8 + 0.12 * minf(st, 8), Vector3(0, -1, 0))
+	duel.shake(0.5 + 0.08 * minf(st, 8))
+	var t := create_tween()
+	t.tween_property(_flash, "color", Color(1.0, 0.78, 0.3, 0.16), 0.06)
+	t.tween_property(_flash, "color", Color(1.0, 0.78, 0.3, 0.0), 0.45)
+	t.tween_callback(func() -> void: _flash.color = Color(1, 0.35, 0.2, 0))
+	# a run of chip clicks going up in pitch with the streak
+	for i: int in range(mini(2 + st / 2, 6)):
+		get_tree().create_timer(0.05 * i).timeout.connect(func() -> void:
+			duel._sfx(duel.CHIP_SFX[i % 3], -6.0, 1.0 + 0.07 * (i + st)))
+
+
+## The fuse: burns down while it is your turn and you are free to act (frozen while a dialogue,
+## a Wild's color or the ¡UNO! has you). Out: you draw and pass on your own.
+func _fuse_live() -> bool:
+	return _enc != null and _enc.phase == Encounter.PHASE_PLAYER and not _animating and not _dealing \
+		and _arms.visible and _uno_state == "" and _enc.completed_rounds >= 1 \
+		and not (cinematic.is_valid() and bool(cinematic.call())) \
+		and can_draw.is_valid() and bool(can_draw.call())
+
+
+func _update_fuse(delta: float) -> void:
+	_fuse.queue_redraw()
+	if not _fuse_live():
+		return
+	_turn_left -= delta
+	var sec := ceili(_turn_left)
+	if sec <= 4 and sec != _tick_at and _turn_left > 0.0:
+		_tick_at = sec
+		duel._sfx(duel.HAMMER, -10.0 + (4 - sec) * 2.0, 1.0 + (4 - sec) * 0.08)
+	if _turn_left <= 0.0:
+		_turn_left = TURN_TIME
+		_tick_at = 0
+		_caption_show("¡Se acabó tu tiempo!")
+		_timed_out = true
+		if draw_action.is_valid():
+			draw_action.call()
+
+
+func _draw_fuse() -> void:
+	if not _fuse_live():
+		return
+	var k := clampf(_turn_left / TURN_TIME, 0.0, 1.0)
+	var y := size.y - 14.0
+	var x0 := size.x * 0.22
+	var x1 := lerpf(x0, size.x * 0.78, k)
+	var hot := _turn_left <= 4.0
+	var jit := Vector2(sin(_time * 60.0), cos(_time * 47.0)) * (2.0 if hot else 0.0)
+	# the cord (dark, a twist every few pixels), then the spark at its burning end
+	_fuse.draw_line(Vector2(x0, y) + jit, Vector2(x1, y) + jit, INK, 9.0)
+	_fuse.draw_line(Vector2(x0, y) + jit, Vector2(x1, y) + jit, Color(0.45, 0.3, 0.18), 5.0)
+	var tw := x0
+	while tw < x1 - 6.0:
+		_fuse.draw_line(Vector2(tw, y - 2) + jit, Vector2(tw + 4, y + 2) + jit, Color(0.3, 0.19, 0.11), 2.0)
+		tw += 9.0
+	var tip := Vector2(x1, y) + jit
+	var pulse := 0.5 + 0.5 * sin(_time * (22.0 if hot else 11.0))
+	_fuse.draw_circle(tip, 9.0 + 4.0 * pulse, Color(1.0, 0.45, 0.1, 0.35))
+	_fuse.draw_circle(tip, 5.0 + 2.0 * pulse, Color(1.0, 0.8, 0.35))
+	for i: int in range(4):
+		var a := _time * 9.0 + i * 1.7
+		_fuse.draw_line(tip, tip + Vector2(cos(a), sin(a) - 0.6) * (8.0 + 6.0 * fmod(_time * 5.0 + i * 0.37, 1.0)), Color(1, 0.7, 0.3, 0.8), 2.0)
+	if hot:
+		var f := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")
+		_fuse.draw_string_outline(f, tip + Vector2(-8, -18), str(ceili(_turn_left)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, 8, INK)
+		_fuse.draw_string(f, tip + Vector2(-8, -18), str(ceili(_turn_left)), HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Color("#ff6a3a"))
+
+
 func _note_label(font_size: int, col: Color) -> Label:
 	var l := Label.new()
 	l.add_theme_font_override("font", FELL)
@@ -1547,8 +1661,8 @@ func _update_notes(delta: float) -> void:
 	_streak_label.pivot_offset = _streak_label.size * 0.5
 	_streak_label.scale = Vector2.ONE * (1.0 + 0.45 * _streak_pop)
 	_streak_label.rotation = sin(_streak_pop * 9.0) * 0.08 * _streak_pop
-	var chips := duel.chips_screen_pos()
-	_streak_label.position = chips + Vector2(-_streak_label.size.x * 0.5, 34.0)
+	# (right of your fan, on the felt: over your chips the price slip covered it)
+	_streak_label.position = Vector2(size.x * 0.72 - _streak_label.size.x * 0.5, size.y * 0.76)
 	_streak_label.modulate.a = move_toward(_streak_label.modulate.a, 1.0 if _streak_shown >= 2 and _arms.visible and not _defeated else 0.0, delta * 4.0)
 
 
