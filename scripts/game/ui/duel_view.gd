@@ -4323,7 +4323,15 @@ func _take_held(card: Card) -> Variant:
 
 
 func rival_steal(card: Card) -> void:
+	# (9/12: "me dice que me lo robó, desaparece la carta y ya": in a real game his hand was
+	# often still busy (his card landing, his draw) and the steal was skipped. It waits for the
+	# hand now; only if it never frees up does the card just go)
+	var waited := 0
+	while _arm != null and _arm_busy and waited < 480:
+		await get_tree().process_frame
+		waited += 1
 	if _arm == null or _arm_busy:
+		push_warning("rival_steal: no hand for the steal (arm %s, busy %s)" % [_arm != null, _arm_busy])
 		_take_held(card)
 		set_hand_count(_hand_count + 1)
 		return
