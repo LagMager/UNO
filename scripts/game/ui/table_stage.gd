@@ -46,6 +46,9 @@ var _fid_r := Vector2.ZERO
 var _fear := 0.0
 var _fidget_wait := 4.0
 var _indicator: Control
+var _ind_px: SubViewportContainer   # (the indicator's picture is drawn in here, low resolution)
+var _ind_text: Control              # (and its words over it, crisp)
+const IND_SCALE := 0.85
 var _eye: Control                 # the Devil's eye: opens over your hand when he reads it
 const EYE_PAD := 1.7
 var _eye_px: SubViewportContainer # (it is drawn in here, at low resolution)
@@ -167,10 +170,26 @@ func _ready() -> void:
 	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_flash.color = Color(1, 0.35, 0.2, 0)
 	add_child(_flash)
+	# the card in play: its picture drawn at low resolution and blown up with hard pixels, like
+	# the 3D; its words over it, crisp (9/12: "ponlo más en la esquina... pixélalo un poco")
 	_indicator = Control.new()
 	_indicator.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_indicator.draw.connect(_draw_indicator)
-	add_child(_indicator)
+	_indicator.draw.connect(_draw_indicator.bind(false))
+	_ind_px = SubViewportContainer.new()
+	_ind_px.stretch = true
+	_ind_px.stretch_shrink = duel.PIXEL_SHRINK
+	_ind_px.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_ind_px.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ind_vp := SubViewport.new()
+	ind_vp.transparent_bg = true
+	ind_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
+	_ind_px.add_child(ind_vp)
+	ind_vp.add_child(_indicator)
+	add_child(_ind_px)
+	_ind_text = Control.new()
+	_ind_text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ind_text.draw.connect(_draw_indicator.bind(true))
+	add_child(_ind_text)
 	_eye = Control.new()
 	_eye.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_eye.draw.connect(_draw_eye)
@@ -253,10 +272,18 @@ func _layout() -> void:
 		return
 	_caption.size = Vector2(size.x, 40)
 	if _indicator != null:
-		# beside your hand, on the left: the card in play, where your eyes already are
+		# in the bottom-left corner, out of your cards' way (9/12: "más en la esquina, que no tape
+		# mis cartas"), a little above the bottom edge
 		var u := size.y / 720.0
-		_indicator.size = Vector2(190, 230) * u
-		_indicator.position = Vector2(size.x * 0.5 - 250.0 * u - _indicator.size.x, size.y - _indicator.size.y - 22.0 * u)
+		var box := Vector2(190, 230) * u * IND_SCALE
+		_ind_px.size = box
+		_ind_px.position = Vector2(10.0 * u, size.y - box.y - 44.0 * u)
+		_indicator.position = Vector2.ZERO
+		_indicator.size = box / float(_ind_px.stretch_shrink)
+		_indicator.scale = Vector2.ONE * IND_SCALE / float(_ind_px.stretch_shrink)
+		_ind_text.position = _ind_px.position
+		_ind_text.size = box
+		_ind_text.scale = Vector2.ONE * IND_SCALE
 	if _eye != null:
 		var ue := size.y / 720.0
 		# (96x66 was lost on the felt: the user did not see it at all. Big enough to notice,
@@ -303,6 +330,7 @@ func _process(delta: float) -> void:
 	_update_deck_hover()
 	_ind_pop = move_toward(_ind_pop, 0.0, delta * 3.0)
 	_indicator.queue_redraw()
+	_ind_text.queue_redraw()
 	if _eye != null and _eye.visible:
 		_eye.queue_redraw()
 	var buttons: Array = []
@@ -487,6 +515,7 @@ func sync_now(encounter: RefCounted) -> void:
 	duel.set_danger(clampf(1.0 - float(encounter.player_health) / (max_hp * 0.4), 0.0, 1.0))
 	_set_indicator(encounter.top_card())
 	_indicator.queue_redraw()
+	_ind_text.queue_redraw()
 
 
 func _refresh_table() -> void:
@@ -494,6 +523,7 @@ func _refresh_table() -> void:
 	if _indicator != null:
 		_indicator_card = _discard.back() if not _discard.is_empty() else null
 		_indicator.queue_redraw()
+		_ind_text.queue_redraw()
 
 
 ## staged: a cutscene opens the duel, so the rival waits for deal_rival_hand() and the
@@ -824,13 +854,13 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			soul.log_line("¡Te vacías la mano! Golpe total", "good")
 			await _your_shot(1.3, false)
 			if run != _run: return
-			item_bar.announce("golpe", "¡Golpe total!", "Te vaciaste la mano: -%d almas" % ALL_OUT_HIT)
-			await _pot_to(true, encounter.player_allout_pot, true)
-			if run != _run: return
 			if eats:
 				await _soul_back(ALL_OUT_HIT, healed_left)
 				healed_left = 0
 				if run != _run: return
+			item_bar.announce("golpe", "¡Golpe total!", "Te vaciaste la mano: -%d almas" % ALL_OUT_HIT)
+			await _pot_to(true, encounter.player_allout_pot, true)
+			if run != _run: return
 			soul.log_line("Mano nueva: %d cartas" % fresh_hand.size())
 			for card: Card in fresh_hand:
 				await _seen_draw(card, 0.3)
@@ -1360,10 +1390,14 @@ const INDICATOR_NAMES := {
 ## Beside your hand: the card on the pile, tilted, over a splash of paint in the color in
 ## play. A Wild's called color is "PIDE <color>" and its paint trembles (he asked for it).
 ## A new card slaps down (it pops and wobbles).
-func _draw_indicator() -> void:
-	var ci := _indicator
+func _draw_indicator(words := false) -> void:
+	var ci := _ind_text if words else _indicator
 	if _indicator_card == null:
 		return
+	if words:
+		_ind_text.modulate = _indicator.modulate
+		if not _indicator.visible:
+			return
 	var u := size.y / 720.0
 	var col: Color = INDICATOR_TINTS.get(_ind_color, Color("#8a7a62"))
 	var wild := _indicator_card.is_wild()
@@ -1384,18 +1418,19 @@ func _draw_indicator() -> void:
 		if k2 % 7 == 3:
 			r *= 1.25
 		pts.append(c + shake + Vector2(cos(a), sin(a) * 0.9) * r)
-	ci.draw_colored_polygon(pts, col.darkened(0.45))
-	var inner := PackedVector2Array()
-	for p: Vector2 in pts:
-		inner.append(c + shake + (p - c - shake) * 0.86)
-	ci.draw_colored_polygon(inner, col)
-	for k3: int in range(6):
-		var a2 := rng.randf() * TAU
-		var d := r0 * rng.randf_range(1.15, 1.45)
-		ci.draw_circle(c + shake + Vector2(cos(a2), sin(a2)) * d, rng.randf_range(3.0, 8.0) * u, col)
+	if not words:
+		ci.draw_colored_polygon(pts, col.darkened(0.45))
+		var inner := PackedVector2Array()
+		for p: Vector2 in pts:
+			inner.append(c + shake + (p - c - shake) * 0.86)
+		ci.draw_colored_polygon(inner, col)
+		for k3: int in range(6):
+			var a2 := rng.randf() * TAU
+			var d := r0 * rng.randf_range(1.15, 1.45)
+			ci.draw_circle(c + shake + Vector2(cos(a2), sin(a2)) * d, rng.randf_range(3.0, 8.0) * u, col)
 	# the card, tilted, with a shadow; it lands from a little bigger and wobbles
 	var tex := CardViewScript.face_for(_indicator_card)
-	if tex != null:
+	if tex != null and not words:
 		var ang := -0.12 + sin(_ind_pop * 9.0) * 0.12 * _ind_pop
 		var sc := 1.0 + pop * 0.35
 		var half := Vector2(52, 61) * u
@@ -1405,6 +1440,8 @@ func _draw_indicator() -> void:
 		ci.draw_texture_rect(tex, Rect2(-half, half * 2.0), false)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	# what it says: "EN LA MESA" over it, the color under it
+	if not words:
+		return
 	var top := "EN LA MESA"
 	var fs := int(15 * u)
 	var w := FELL.get_string_size(top, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
@@ -1646,6 +1683,9 @@ func play_bullet(encounter: RefCounted) -> void:
 	soul.log_line("Bala de plata: roba %d" % encounter.bullet_drawn.size(), "good")
 	await _your_shot(1.6, true)
 	if run != _run: return
+	# (9/12: the hurt comes with the shot, not after he has eaten: "queda raro")
+	await _soul_back(Encounter.BULLET_HIT, encounter.bullet_back)
+	if run != _run: return
 	item_used.emit("bala")
 	_react("ate")
 	var n: int = encounter.bullet_drawn.size()
@@ -1653,8 +1693,6 @@ func play_bullet(encounter: RefCounted) -> void:
 		_he_ate += n
 		await _rival_draws(n)
 		if run != _run: return
-	await _soul_back(Encounter.BULLET_HIT, encounter.bullet_back)
-	if run != _run: return
 	if encounter.result == "Victory":
 		duel.rival_defeat()
 	_finish(run)
@@ -1667,10 +1705,9 @@ func play_bullet(encounter: RefCounted) -> void:
 func _your_shot(power: float, silver: bool) -> void:
 	var run := _run
 	set_hand_pose(1, "gun", 2.2)
-	set_hand_pose(-1, "open", 2.2)
+	# (9/12: the other hand keeps holding your cards; it does not let go of them to brace)
 	var aim := duel.head_screen_pos().lerp(_hand_center(), 0.62)
 	_reach(1, aim, 0.22)
-	_nudge(-1, Vector2(30, -40), 0.5)            # the other hand braces
 	duel.focus_menace(1.1)
 	duel._sfx(duel.HAMMER, -2.0, 0.85)
 	# the aim: time drags
@@ -1699,7 +1736,6 @@ func _your_shot(power: float, silver: bool) -> void:
 	await _wait(0.55)
 	if run != _run: return
 	_release_smooth(1, 0.5)
-	_release_smooth(-1, 0.5)
 
 
 ## A streak of light from the muzzle to where it hit, gone in a blink (and a burst there).
