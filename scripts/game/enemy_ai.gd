@@ -6,13 +6,18 @@ extends RefCounted
 
 static func choose_card(hand: Array[Card], can_play: Callable, prioritize_actions: bool) -> int:
 	var first_playable: int = -1
+	var first_action: int = -1
 	for index: int in range(hand.size()):
 		if not can_play.call(hand[index]):
 			continue
 		if first_playable == -1:
 			first_playable = index
-		if prioritize_actions and hand[index].kind in [Card.Kind.REPLAY, Card.Kind.SKIP]:
-			return index
+		if prioritize_actions and hand[index].kind in [Card.Kind.DRAW_TWO, Card.Kind.WILD_DRAW_FOUR]:
+			return index    # it hurts: always first
+		if prioritize_actions and hand[index].kind in [Card.Kind.REPLAY, Card.Kind.SKIP] and first_action == -1:
+			first_action = index
+	if first_action >= 0:
+		return first_action
 	return first_playable
 
 

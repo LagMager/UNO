@@ -48,15 +48,17 @@ static func claim_reward(deck: RefCounted, chosen_card: Card) -> bool:
 static func describe_card(card: Card) -> String:
 	if card == null:
 		return ""
-	var parts: Array[String] = ["%d DMG" % card.get_damage()]
+	var parts: Array[String] = ["%d DAÑO" % card.get_damage()]
 	if card.extra_actions > 0:
-		parts.append("+%d Action" % card.extra_actions)
+		parts.append("+%d acción" % card.extra_actions)
 	if card.skips_next_uno:
-		parts.append("Skips Enemy UNO")
-	if card.kind == Card.Kind.WILD:
-		parts.append("Any Color")
+		parts.append("Salta el UNO del rival")
+	if card.draw_penalty > 0:
+		parts.append("El rival roba %d" % card.draw_penalty)
+	if card.is_wild():
+		parts.append("Cualquier color")
 	if card.is_upgraded:
-		parts.append("Upgraded")
+		parts.append("Mejorada")
 	if card.modifier != "none":
 		parts.append(card.modifier.capitalize())
 	return " · ".join(parts)

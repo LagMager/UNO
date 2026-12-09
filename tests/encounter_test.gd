@@ -24,6 +24,8 @@ func _initialize() -> void:
 	_test_full_encounters()
 	_test_devil()
 	_test_devil_powers()
+	_test_uno_duel()
+	_test_devil_soul_rules()
 	if failures == 0:
 		print("Encounter tests passed.")
 	quit(1 if failures > 0 else 0)
@@ -49,19 +51,19 @@ func _setup() -> RefCounted:
 
 func _test_catalog() -> void:
 	var deck: Array[Card] = CardSystem.make_starting_deck()
-	_check(deck.size() == 60, "CardSystem should build the 60-card starting deck.")
+	_check(deck.size() == 66, "CardSystem should build the 66-card starting deck (60 + four +2 + two Wild +4).")
 	var replay_card := Card.new(Card.CardColor.RED, Card.Kind.REPLAY)
-	_check(replay_card.get_label() == "Red Replay", "Card label changed.")
+	_check(replay_card.get_label() == "Repetir rojo", "Card label changed.")
 	var wild_card := Card.new(Card.CardColor.WILD, Card.Kind.WILD)
 	_check(wild_card.get_damage() == 1, "Wild damage changed.")
 	replay_card.upgrade()
-	_check(replay_card.get_label() == "+Red Replay" and replay_card.get_damage() == 3, "Upgraded card should have + prefix and +2 damage.")
+	_check(replay_card.get_label() == "+Repetir rojo" and replay_card.get_damage() == 3, "Upgraded card should have + prefix and +2 damage.")
 	_check(CardSystem.get_card_by_id(deck, deck[0].instance_id) == deck[0], "get_card_by_id should locate card by instance_id.")
 
 
 func _test_player_deck() -> void:
 	var game = Encounter.new()
-	_check(game.player_deck.size() == 60, "Player collection should start with the original card mix.")
+	_check(game.player_deck.size() == 66, "Player collection should start with the original card mix.")
 	var invalid_card := Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 99)
 	_check(not game.player_deck.add_card(invalid_card), "Invalid cards should not enter the collection.")
 	var bonus := Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 9)
@@ -71,12 +73,12 @@ func _test_player_deck() -> void:
 	var snapshot: Array[Card] = game.player_deck.cards()
 	snapshot.back().color = Card.CardColor.GREEN
 	_check(game.player_deck.cards().back().color == Card.CardColor.RED, "Reading the collection should not expose its cards.")
-	_check(game.draw_pile.size() + game.player_hand.size() + game.enemy_hand.size() + game.discard_pile.size() == 60, "Editing the collection should not alter active combat piles.")
+	_check(game.draw_pile.size() + game.player_hand.size() + game.enemy_hand.size() + game.discard_pile.size() == 66, "Editing the collection should not alter active combat piles.")
 	_check(game.start_encounter("standard"), "Encounter should restart with the player collection.")
-	_check(game.draw_pile.size() + game.player_hand.size() + game.enemy_hand.size() + game.discard_pile.size() == 61, "Next encounter should use the edited collection.")
-	_check(game.player_deck.size() == 61, "Starting another encounter should preserve the collection.")
+	_check(game.draw_pile.size() + game.player_hand.size() + game.enemy_hand.size() + game.discard_pile.size() == 67, "Next encounter should use the edited collection.")
+	_check(game.player_deck.size() == 67, "Starting another encounter should preserve the collection.")
 	game.player_deck.reset_to_starter()
-	_check(game.player_deck.size() == 60, "A new run should restore the starter collection.")
+	_check(game.player_deck.size() == 66, "A new run should restore the starter collection.")
 
 
 func _test_reward_system() -> void:
@@ -87,7 +89,7 @@ func _test_reward_system() -> void:
 		_check(CardSystem.is_valid_card(card), "Generated reward card should be valid.")
 	var chosen: Card = rewards[0]
 	_check(RewardSystem.claim_reward(game.player_deck, chosen), "Claiming a valid reward should succeed.")
-	_check(game.player_deck.size() == 61, "Claiming a reward should increase the player's deck size by 1.")
+	_check(game.player_deck.size() == 67, "Claiming a reward should increase the player's deck size by 1.")
 
 
 func _test_enemy_profiles() -> void:
@@ -111,13 +113,13 @@ func _test_enemy_profiles() -> void:
 	game.enemy_id = "aggressor"
 	game.enemy_hand.append(Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 3))
 	_check(game.draw_player_card(), "Aggressor round should resolve.")
-	_check(game.completed_rounds == 1 and game.player_health == 7, "Aggressor should attack after the first round.")
+	_check(game.completed_rounds == 1 and game.player_health == Encounter.STARTING_HEALTH, "Rivals never hurt on a timer: only +2/+4 and the all-out cost chips.")
 
 
 func _test_enemy_ai_and_state_contract() -> void:
 	var game = _setup()
 	_check(EnemyProfiles.is_valid("standard") and EnemyProfiles.is_valid("aggressor") and EnemyProfiles.is_valid("trickster"), "Built-in profiles should validate.")
-	_check(not EnemyProfiles.is_valid("missing") and EnemyProfiles.get_profile("missing")["name"] == "Standard", "Unknown profile should retain the Standard read fallback.")
+	_check(not EnemyProfiles.is_valid("missing") and EnemyProfiles.get_profile("missing")["name"] == "Estándar", "Unknown profile should retain the Standard read fallback.")
 	var edited_profile: Dictionary = EnemyProfiles.get_profile("standard")
 	edited_profile["attack_interval"] = 0
 	_check(not EnemyProfiles.is_valid_profile(edited_profile), "Zero attack interval should be rejected.")
@@ -126,9 +128,9 @@ func _test_enemy_ai_and_state_contract() -> void:
 	_check(EnemyProfiles.get_profile("standard")["attack_interval"] == 2, "Reading a profile should not expose shared configuration.")
 	game.enemy_health = 5
 	game.enemy_id = "trickster"
-	_check(game.enemy_health == 5 and game.enemy_profile()["name"] == "Trickster", "Public enemy state accessors should remain writable.")
+	_check(game.enemy_health == 5 and game.enemy_profile()["name"] == "Tramposo", "Public enemy state accessors should remain writable.")
 	game.enemy_id = "missing"
-	_check(game.enemy_profile()["name"] == "Standard", "Direct unknown enemy ID should retain Standard fallback.")
+	_check(game.enemy_profile()["name"] == "Estándar", "Direct unknown enemy ID should retain Standard fallback.")
 	game.enemy_id = "standard"
 	var replacement_hand: Array[Card] = [Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 2)]
 	game.enemy_hand = replacement_hand
@@ -147,7 +149,7 @@ func _test_enemy_ai_and_state_contract() -> void:
 	game.enemy_hand.append(Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, 3))
 	game.enemy_hand.append(Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 4))
 	_check(game.draw_player_card(), "Enemy Wild scenario should resolve.")
-	_check(game.active_color == Card.CardColor.GREEN and game.events.any(func(event: String) -> bool: return event.contains("Enemy played Wild (Green)")), "Enemy Wild should choose from remaining cards and log the choice.")
+	_check(game.active_color == Card.CardColor.GREEN and game.events.any(func(event: String) -> bool: return event.contains("El rival jugó Comodín (Verde)")), "Enemy Wild should choose from remaining cards and log the choice.")
 
 
 func _test_event_order() -> void:
@@ -158,8 +160,8 @@ func _test_event_order() -> void:
 	game.draw_pile.append(Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 5))
 	_check(game.play_player_card(0), "Deterministic player card should play.")
 	_check(game.events == [
-		"Round 1: Enemy drew one card.",
-		"Round 1: You played Red 2. Enemy takes 1 damage."
+		"Ronda 1: El rival robó una carta.",
+		"Ronda 1: Jugaste Rojo 2. El rival recibe 1 de daño."
 	], "Action log messages and newest-first order should remain unchanged.")
 
 
@@ -171,7 +173,7 @@ func _test_round_progression() -> void:
 	_check(not game.play_player_card(0, Card.CardColor.BLUE), "A color choice on a non-Wild card should be rejected.")
 	_check(game.play_player_card(0), "Valid card should play.")
 	_check(game.phase == "player" and game.completed_rounds == 1, "One player and enemy sequence should complete one round.")
-	_check(game.player_health == 8 and game.enemy_health == 7, "Ordinary card damage changed.")
+	_check(game.player_health == Encounter.STARTING_HEALTH and game.enemy_health == 7, "Ordinary card damage changed.")
 	var event_count: int = game.events.size()
 	_check(not game.play_player_card(-1) and not game.play_player_card(99), "Invalid indices should be rejected.")
 	_check(game.events.size() == event_count, "Rejected input should not change the log.")
@@ -191,7 +193,7 @@ func _test_replay_and_skip() -> void:
 	_check(game.play_player_card(0), "Skip should play after Replay.")
 	_check(game.completed_rounds == 1 and game.enemy_hand.size() == 2, "Player Skip should omit enemy UNO action.")
 	_check(game.draw_player_card(), "Drawing should end the next turn.")
-	_check(game.completed_rounds == 3 and game.player_health == 7, "Enemy Skip should advance through the skipped player round and scheduled attack.")
+	_check(game.completed_rounds == 3 and game.player_health == Encounter.STARTING_HEALTH, "Enemy Skip should advance through the skipped player round.")
 	_check(game.phase == "player", "Turn should return to player after skipped action.")
 
 
@@ -203,12 +205,12 @@ func _test_all_out_attacks() -> void:
 		game.draw_pile.append(Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, number))
 	_check(game.play_player_card(0), "Last player card should play.")
 	_check(game.enemy_health == 4 and game.player_hand.size() == 5, "Player All-Out Attack should deal 3 extra damage and refill.")
-	_check(game.events.any(func(event: String) -> bool: return event.contains("All-Out Attack")), "All-Out Attack should appear in the log.")
+	_check(game.events.any(func(event: String) -> bool: return event.contains("Ataque total")), "All-Out Attack should appear in the log.")
 
 	game = _setup()
 	game.enemy_hand.append(Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 2))
 	_check(game.draw_player_card(), "Player should be able to end turn with a draw attempt.")
-	_check(game.player_health == 5 and game.enemy_hand.size() == 1, "Enemy All-Out Attack should deal 3 damage and refill from discard.")
+	_check(game.player_health == Encounter.STARTING_HEALTH - 3 and game.enemy_hand.size() == 1, "Enemy All-Out Attack should deal 3 damage and refill from discard.")
 
 
 func _test_wild_and_terminal_states() -> void:
@@ -222,15 +224,28 @@ func _test_wild_and_terminal_states() -> void:
 	_check(game.play_player_card(0, Card.CardColor.BLUE), "Valid Wild should play.")
 	_check(game.phase == "finished" and game.result == "Victory", "Lethal card should finish encounter before enemy action.")
 	_check(game.completed_rounds == 0 and not game.draw_player_card(), "Finished encounter should reject further turns.")
-	_check(game.events[0].contains("VICTORY") and game.events[1].contains("Wild (Blue)"), "Victory and Wild choice should be visible in log.")
+	_check(game.events[0].contains("VICTORIA") and game.events[1].contains("Comodín (Azul)"), "Victory and Wild choice should be visible in log.")
 
 	game = _setup()
 	game.player_health = 1
 	game.completed_rounds = 1
+	game.enemy_hand.append(Card.new(Card.CardColor.RED, Card.Kind.DRAW_TWO))
 	game.enemy_hand.append(Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 3))
 	_check(game.draw_player_card(), "Drawing with an empty pile should still end the turn.")
-	_check(game.phase == "finished" and game.result == "Defeat", "Scheduled attack should resolve defeat.")
-	_check(game.completed_rounds == 2 and game.events[0].contains("DEFEAT"), "Defeat should have the correct round and result log.")
+	_check(game.phase == "finished" and game.result == "Defeat", "His +2 should resolve defeat.")
+	_check(game.completed_rounds == 1 and game.events[0].contains("DERROTA"), "Defeat should have the correct round and result log.")
+
+	# your +2: he draws two and takes two
+	game = _setup()
+	game.player_hand.append(Card.new(Card.CardColor.RED, Card.Kind.DRAW_TWO))
+	game.player_hand.append(Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 9))
+	game.enemy_hand.append(Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 3))
+	for number: int in range(4):
+		game.draw_pile.append(Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, number))
+	var enemy_hp: int = game.enemy_health
+	_check(game.play_player_card(0), "+2 should play.")
+	_check(game.enemy_health == enemy_hp - 2, "+2 should deal 2.")
+	_check(game.powers_used.any(func(u: Dictionary) -> bool: return u["power"] == "penalty" and u["target"] == "enemy" and (u["drawn"] as Array).size() == 2), "+2 should make him draw two (reported).")
 
 
 func _test_restart() -> void:
@@ -258,7 +273,7 @@ func _test_full_encounters() -> void:
 						break
 				if playable_index == -1:
 					_check(game.draw_player_card(), "Simulation draw should be valid.")
-				elif game.player_hand[playable_index].kind == Card.Kind.WILD:
+				elif game.player_hand[playable_index].is_wild():
 					_check(game.play_player_card(playable_index, Card.CardColor.RED), "Simulation Wild should be valid.")
 				else:
 					_check(game.play_player_card(playable_index), "Simulation card should be valid.")
@@ -273,7 +288,6 @@ func _test_devil() -> void:
 	for _trial: int in range(50):
 		var game = Encounter.new()
 		_check(game.start_encounter("diablo"), "Devil encounter should start.")
-		_check(game.current_attack_damage() == 1, "Devil's first attack should deal 1.")
 		for _action: int in range(200):
 			if game.phase == "finished":
 				break
@@ -284,14 +298,14 @@ func _test_devil() -> void:
 					break
 			if playable_index == -1:
 				game.draw_player_card()
-			elif game.player_hand[playable_index].kind == Card.Kind.WILD:
+			elif game.player_hand[playable_index].is_wild():
 				game.play_player_card(playable_index, Card.CardColor.RED)
 			else:
 				game.play_player_card(playable_index)
 		_check(game.result == "Defeat", "The Devil should always win.")
 		_check(game.enemy_health >= 1, "The Devil should never drop below 1 HP.")
 		longest = maxi(longest, game.completed_rounds)
-	_check(longest <= 6, "The Devil's growing attack should end the hand by round 6 (got %d)." % longest)
+	_check(longest <= 30, "The Devil should end the hand by round 30 (got %d)." % longest)
 	var hurt = Encounter.new()
 	hurt.start_encounter("diablo")
 	hurt.enemy_health = 2
@@ -320,13 +334,36 @@ func _test_devil_powers() -> void:
 	var pile_before: int = game.draw_pile.size()
 	_check(game.play_player_card(0), "Player should play the red 2.")
 	var powers: Array = game.powers_used.map(func(u: Dictionary) -> String: return u["power"])
-	_check(powers.has("conjure_wild") and game.top_card().kind == Card.Kind.WILD, "With nothing to play he should conjure and play a Wild.")
-	_check(game.draw_pile.size() == pile_before, "Conjuring should not draw from the pile.")
-	_check(powers.has("marked_cards") and game.active_color == Card.CardColor.RED, "His Wild should call the color the player holds least of.")
+	_check(powers.has("conjure_wild") and game.top_card().kind == Card.Kind.WILD_DRAW_FOUR, "With nothing to play he should conjure and play a Wild +4.")
+	_check(game.draw_pile.size() == pile_before - 4, "Conjuring should not draw from the pile (only your four do).")
+	_check(not powers.has("marked_cards"), "One trick a round: a conjured card, then no hand-reading on top.")
+	# marked: a Wild of his own (no other trick this round) calls the color the player holds least of
+	game = Encounter.new()
+	game.start_encounter("diablo")
+	game.discard_pile.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 5)])
+	game.active_color = Card.CardColor.RED
+	game.enemy_hand.assign([Card.new(Card.CardColor.WILD, Card.Kind.WILD), Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 1), Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 2)])
+	game.player_hand.assign([
+		Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 2),
+		Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 3),
+		Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, 4),
+		Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 4),
+		Card.new(Card.CardColor.YELLOW, Card.Kind.NUMBER, 9),
+		Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, 7),
+		Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 8),
+	])
+	_check(game.play_player_card(0), "Player should play the red 2.")
+	var marked: Array = game.powers_used.filter(func(u: Dictionary) -> bool: return u["power"] == "marked_cards")
+	_check(marked.size() == 1 and game.active_color == Card.CardColor.RED and int(marked[0]["held"]) == 1, "His Wild should call the color the player holds least of (and say how many you held).")
+	_check(not game.powers_used.any(func(u: Dictionary) -> bool: return u["power"] == "steal_card"), "No steal on a round he already read your hand.")
 	# steal: round 2 takes the player's best card
 	game = Encounter.new()
 	game.start_encounter("diablo")
 	game.completed_rounds = 1
+	# (a plain hand for him: no Wild to read yours with, something to play, so no other trick)
+	game.discard_pile.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 5)])
+	game.active_color = Card.CardColor.RED
+	game.enemy_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 1), Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 3), Card.new(Card.CardColor.GREEN, Card.Kind.NUMBER, 3)])
 	var wild := Card.new(Card.CardColor.WILD, Card.Kind.WILD)
 	game.player_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 9), wild, Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 2)])
 	game.draw_player_card()
@@ -336,3 +373,67 @@ func _test_devil_powers() -> void:
 	var plain = Encounter.new()
 	plain.start_encounter("trickster")
 	_check(not plain.has_power("conjure_wild") and not plain.has_power("steal_card"), "Ordinary enemies should have no powers.")
+
+
+## The ¡UNO! duel: due once per time a hand gets to one card; the loser draws two.
+func _test_uno_duel() -> void:
+	var game = Encounter.new()
+	game.start_encounter("diablo")
+	game.player_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 2)])
+	_check(game.uno_due() == "player", "One card in your hand: an UNO duel is due.")
+	var res: Dictionary = game.resolve_uno("player", true, false)
+	_check(res["loser"] == "enemy" and game.player_hand.size() == 1 and game.enemy_hand.size() > 5, "Calling your own UNO first makes him eat two.")
+	_check(game.uno_due() == "", "One duel per time a hand reaches one card.")
+	game.enemy_hand.assign([Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 3)])
+	res = game.resolve_uno("enemy", true, false)
+	_check(res["loser"] == "enemy" and game.enemy_hand.size() == 3, "Beating him to his UNO makes him draw two.")
+	game.player_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 2), Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 4)])
+	_check(game.uno_due() == "", "Two cards: no duel.")
+	game.player_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 2)])
+	_check(game.uno_due() == "player", "Back down to one card: a new duel.")
+	var hp: int = game.player_health
+	res = game.resolve_uno("player", false, true)
+	_check(res["loser"] == "player" and game.player_hand.size() == 3 and res["hurt"] == 2 and game.player_health == hp - 2, "A false start makes you eat two: two chips.")
+	game.enemy_hand.assign([Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 3)])
+	res = game.resolve_uno("enemy", false, false)
+	_check(res["loser"] == "player", "Slower than him on his UNO: you eat.")
+
+
+## Against the Devil only eating hurts him, and what he loses comes back to you; late in the
+## prologue no Wild reaches your hand.
+func _test_devil_soul_rules() -> void:
+	var game = Encounter.new()
+	game.start_encounter("diablo")
+	game.discard_pile.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 5)])
+	game.active_color = Card.CardColor.RED
+	game.player_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 3), Card.new(Card.CardColor.RED, Card.Kind.DRAW_TWO, 0), Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 1)])
+	var plain: Card = game.player_hand[0]
+	game.play_player_card(0)
+	_check(game.player_healed == 0, "A plain card does not hurt the Devil.")
+	_check(game.bets_on.get(plain.get_instance_id(), "") == "player" and game.player_bets == 1, "Every card you throw bets one of your chips.")
+	game = Encounter.new()
+	game.start_encounter("diablo")
+	game.discard_pile.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 5)])
+	game.active_color = Card.CardColor.RED
+	game.player_hand.assign([Card.new(Card.CardColor.RED, Card.Kind.DRAW_TWO, 0), Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 1), Card.new(Card.CardColor.BLUE, Card.Kind.NUMBER, 2)])
+	game.player_health = 10
+	game.play_player_card(0)
+	var pen: Dictionary = game.powers_used[0]
+	_check(pen["power"] == "penalty" and pen["target"] == "enemy" and int(pen["pot"]) == 1, "Your +2 makes him eat: you take the pot (your own chip in it).")
+	_check(game.player_healed == 2, "The two souls he eats come back to you (healed %d)." % game.player_healed)
+	game = Encounter.new()
+	game.start_encounter("diablo")
+	game.pot_player = 3
+	game.pot_enemy = 4
+	var e0: int = game.enemy_health
+	_check(game._take_pot("enemy") == 7 and game.enemy_health == e0 + 7 and game.pot_total() == 0, "Whoever makes the other eat takes the whole pot.")
+	game.player_health = 1
+	game._bet("player", Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 1))
+	_check(game.player_health == 1 and game.pot_player == 0, "Nobody bets their last chip.")
+	game = Encounter.new()
+	game.start_encounter("diablo")
+	game.completed_rounds = 6
+	game.draw_pile.assign([Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 1), Card.new(Card.CardColor.WILD, Card.Kind.WILD, 0)])
+	var had: int = game.player_hand.size()
+	game._draw_to(game.player_hand, 1)
+	_check(not game.player_hand[had].is_wild(), "Late in the prologue no Wild reaches your hand.")

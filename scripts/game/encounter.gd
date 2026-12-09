@@ -40,12 +40,35 @@ var enemy_id: String:
 
 ## Powers the enemy used since the player's last action, in order:
 ## {"power": id, "card": Card}. The table reads it to show them.
+## A +2/+4 landing is logged here too: {"power": "penalty", "card": Card, "target": "player"|"enemy",
+## "drawn": [Card...], "damage": int} (the cards it made them draw and the chips it cost).
 var powers_used: Array[Dictionary] = []
 
 var _player_actions := 1
 var _skip_enemy_uno := false
 var _skip_player_turn := false
 var _profile_override: Dictionary = {}
+## The fresh hand you were dealt after emptying yours this action (the table deals it in).
+var player_fresh: Array[Card] = []
+## Chips that came back to you this action off his tower ("soul_back"): the table needs it
+## apart from the damage (your chips went down AND up in the same round).
+var player_healed := 0
+## Your chips when the duel began (what he lent you): "soul_back" heals up to it, not past.
+var _start_health := STARTING_HEALTH
+
+## THE BET (profile "pot_bets", the Devil's table): every card thrown puts one chip of the one who
+## threw it in the pot in the middle (he matches you card for card). Whoever makes the other eat
+## (a +2/+4, a lost ¡UNO!) or empties their hand takes the whole pot. Nobody bets their last chip.
+var pot_player := 0
+var pot_enemy := 0
+## This action, for the table: the chips you bet, the pot you won, and which cards put a chip in
+## (card instance id -> "player"/"enemy"). A "penalty" entry in powers_used carries "pot": what
+## it won; player_allout_pot / enemy_allout_pot what a Golpe total won.
+var player_bets := 0
+var player_pot_won := 0
+var bets_on: Dictionary = {}
+var player_allout_pot := 0
+var enemy_allout_pot := 0
 
 
 func _init() -> void:
@@ -85,6 +108,11 @@ func new_game(starting_player_health: int = STARTING_HEALTH) -> void:
 	enemy_hand.clear()
 	events.clear()
 	player_health = clampi(starting_player_health, 1, STARTING_HEALTH)
+	_start_health = player_health
+	player_healed = 0
+	pot_player = 0
+	pot_enemy = 0
+	_new_action()
 	enemy_health = enemy_profile()["health"]
 	completed_rounds = 0
 	phase = PHASE_PLAYER
@@ -107,7 +135,7 @@ func new_game(starting_player_health: int = STARTING_HEALTH) -> void:
 			discard_pile.append(starter)
 			active_color = starter.color
 			break
-	_log("%s encounter started. Play a matching card or draw one." % enemy_profile()["name"])
+	_log("Empieza el duelo contra %s. Juega una carta que sirva o roba una." % enemy_profile()["name"])
 
 
 func top_card() -> Card:
@@ -134,35 +162,52 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 	var card: Card = player_hand[index]
 	if not can_play(card):
 		return false
-	if card.kind == Card.Kind.WILD and not COLORS.has(wild_color):
+	if card.is_wild() and not COLORS.has(wild_color):
 		return false
-	if card.kind != Card.Kind.WILD and wild_color != Card.CardColor.WILD:
+	if not card.is_wild() and wild_color != Card.CardColor.WILD:
 		return false
 
 	powers_used.clear()
+	player_fresh.clear()
+	player_healed = 0
+	_new_action()
+	last_drawn = null
+	_just_drawn = null
+	_turn_start_hand = player_hand.duplicate()
 	player_hand.remove_at(index)
 	_play_to_discard(card, wild_color)
+	_bet("player", card)
 	var damage: int = card.get_damage()
-	var wild_suffix: String = " (%s)" % Card.color_to_string(wild_color) if card.kind == Card.Kind.WILD else ""
-	_log("You played %s%s. Enemy takes %d damage." % [card_label(card), wild_suffix, damage])
+	if enemy_profile().get("hurt_by_eating", false):
+		damage = card.draw_penalty            # (only what he eats hurts him)
+	var wild_suffix: String = " (%s)" % Card.color_to_string(wild_color) if card.is_wild() else ""
+	_log("Jugaste %s%s. El rival recibe %d de daño." % [card_label(card), wild_suffix, damage])
 	_damage_enemy(damage)
 	if _check_outcome():
 		return true
+	if card.draw_penalty > 0:
+		# (the damage is already in get_damage: he only draws)
+		var had := enemy_hand.size()
+		_draw_to(enemy_hand, card.draw_penalty)
+		powers_used.append({"power": "penalty", "card": card, "target": "enemy", "drawn": enemy_hand.slice(had), "damage": 0, "pot": _take_pot("player")})
+		_log("El rival roba %d." % card.draw_penalty)
 
 	if card.skips_next_uno:
 		_skip_enemy_uno = true
-		_log("Enemy UNO action will be skipped this round.")
+		_log("El rival se queda sin acción UNO esta ronda.")
 	if card.extra_actions > 0:
 		_player_actions += card.extra_actions
-		_log("Replay gives you another card action.")
+		_log("Repetir te da otra jugada.")
 
 	if player_hand.is_empty():
-		_log("Your hand is empty: All-Out Attack deals %d damage." % ALL_OUT_DAMAGE)
+		_log("Te quedaste sin cartas: el Ataque total hace %d de daño." % ALL_OUT_DAMAGE)
+		player_allout_pot = _take_pot("player")
 		_damage_enemy(ALL_OUT_DAMAGE)
 		if _check_outcome():
 			return true
 		_draw_to(player_hand, STARTING_HAND_SIZE)
-		_log("You receive a new hand of %d cards." % player_hand.size())
+		player_fresh.assign(player_hand)
+		_log("Recibes una mano nueva de %d cartas." % player_hand.size())
 
 	_player_actions -= 1
 	if _player_actions <= 0:
@@ -170,25 +215,50 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 	return true
 
 
+## The card the player just drew this turn: he never steals that one (you have not even
+## had it in your hand yet; it read as "he took a card I never saw").
+var _just_drawn: Card = null
+## The card the player drew this turn, for the table to show it arriving (the steal clears
+## _just_drawn mid-round; this one stays until the next player action).
+var last_drawn: Card = null
+## The cards you held when your turn began: the only ones he can steal (not one drawn, dealt or
+## handed to you this turn: "he took a card I never had / never saw").
+var _turn_start_hand: Array = []
+
+
 func draw_player_card() -> bool:
 	if phase != PHASE_PLAYER:
 		return false
 	powers_used.clear()
+	player_fresh.clear()
+	player_healed = 0
+	_new_action()
+	_turn_start_hand = player_hand.duplicate()
+	var had := player_hand.size()
 	if _draw_to(player_hand, 1) == 0:
-		_log("No card is available to draw; your turn ends.")
+		_log("No queda carta para robar; se acaba tu turno.")
 	else:
-		_log("You drew one card and ended your turn.")
+		_log("Robaste una carta y pasaste.")
+	_just_drawn = player_hand[had] if player_hand.size() > had else null
+	last_drawn = _just_drawn
 	_player_actions = 0
 	_complete_round()
 	return true
 
 
+## One trick a round at most (a conjured card, reading your hand, a steal): all at once was
+## too much to follow. A steal that falls on a round with another trick waits for the next one.
+var _tricked := false
+var _steal_due := false
+
+
 func _complete_round() -> void:
 	# Public player actions are rejected until the entire enemy sequence resolves.
 	phase = PHASE_ENEMY
+	_tricked = false
 	while phase != PHASE_FINISHED:
 		if _skip_enemy_uno:
-			_log("Enemy UNO action skipped.")
+			_log("El rival pierde su acción UNO.")
 			_skip_enemy_uno = false
 		else:
 			_enemy_uno_action()
@@ -197,17 +267,12 @@ func _complete_round() -> void:
 
 		completed_rounds += 1
 		_try_steal()
-		if completed_rounds % enemy_profile()["attack_interval"] == 0:
-			var attack_damage: int = current_attack_damage()
-			player_health -= attack_damage
-			_log("Scheduled enemy attack deals %d damage." % attack_damage, completed_rounds)
-			if _check_outcome():
-				return
+		# (no timed attack any more: he only hurts you with a reason, a +2/+4 or his Golpe total)
 
 		_player_actions = 1
 		if _skip_player_turn:
 			_skip_player_turn = false
-			_log("Your next UNO action was skipped.")
+			_log("Perdiste tu acción UNO.")
 			continue
 		phase = PHASE_PLAYER
 		return
@@ -221,17 +286,19 @@ func _enemy_uno_action() -> void:
 		if playable_index < -1 or playable_index >= enemy_hand.size():
 			push_error("Enemy AI selected an invalid card index.")
 			return
-		if playable_index == -1 and has_power("conjure_wild"):
-			var conjured := Card.new(Card.CardColor.WILD, Card.Kind.WILD)
+		if playable_index == -1 and has_power("conjure_wild") and not _tricked:
+			# the Devil's conjured card is a +4: he can't play, so it costs you
+			var conjured := Card.new(Card.CardColor.WILD, Card.Kind.WILD_DRAW_FOUR if has_power("conjure_four") else Card.Kind.WILD)
 			enemy_hand.append(conjured)
 			playable_index = enemy_hand.size() - 1
 			powers_used.append({"power": "conjure_wild", "card": conjured})
-			_log("%s conjures a Wild out of thin air." % enemy_profile()["name"])
+			_tricked = true
+			_log("%s saca un Comodín de la nada." % enemy_profile()["name"])
 		if playable_index == -1:
 			if _draw_to(enemy_hand, 1) > 0:
-				_log("Enemy drew one card.")
+				_log("El rival robó una carta.")
 			else:
-				_log("Enemy could not draw.")
+				_log("El rival no pudo robar.")
 			return
 		if not can_play(enemy_hand[playable_index]):
 			push_error("Enemy AI selected a card that cannot be played.")
@@ -239,37 +306,50 @@ func _enemy_uno_action() -> void:
 
 		var card: Card = enemy_hand[playable_index]
 		var chosen_color: Card.CardColor = Card.CardColor.WILD
-		if card.kind == Card.Kind.WILD:
+		if card.is_wild():
 			var remaining_hand: Array[Card] = enemy_hand.duplicate()
 			remaining_hand.remove_at(playable_index)
 			chosen_color = EnemyAI.choose_wild_color(remaining_hand)
-			if has_power("marked_cards"):
+			if has_power("marked_cards") and not _tricked:
 				chosen_color = _weakest_player_color()
-				powers_used.append({"power": "marked_cards", "card": card, "color": chosen_color})
-				_log("%s reads your hand and calls %s." % [enemy_profile()["name"], Card.color_to_string(chosen_color)])
+				powers_used.append({"power": "marked_cards", "card": card, "color": chosen_color, "held": _count_color(player_hand, chosen_color)})
+				_tricked = true
+				_log("%s te lee la mano y pide %s." % [enemy_profile()["name"], Card.color_to_string(chosen_color)])
 			if not COLORS.has(chosen_color):
 				push_error("Enemy AI selected an invalid Wild color.")
 				return
 		enemy_hand.remove_at(playable_index)
 		_play_to_discard(card, chosen_color)
-		var wild_suffix: String = " (%s)" % Card.color_to_string(chosen_color) if card.kind == Card.Kind.WILD else ""
-		_log("Enemy played %s%s." % [card_label(card), wild_suffix])
+		_bet("enemy", card)
+		var wild_suffix: String = " (%s)" % Card.color_to_string(chosen_color) if card.is_wild() else ""
+		_log("El rival jugó %s%s." % [card_label(card), wild_suffix])
+		if card.draw_penalty > 0:
+			# you draw them, and every card costs you a chip of your soul
+			var had := player_hand.size()
+			_draw_to(player_hand, card.draw_penalty)
+			var hurt: int = card.draw_penalty + int(enemy_profile().get("penalty_bonus", 0))
+			player_health -= hurt
+			powers_used.append({"power": "penalty", "card": card, "target": "player", "drawn": player_hand.slice(had), "damage": hurt, "pot": _take_pot("enemy")})
+			_log("Robas %d y pierdes %d %s." % [card.draw_penalty, hurt, "ficha" if hurt == 1 else "fichas"])
+			if _check_outcome():
+				return
 		actions -= 1
 		played += 1
 		actions += card.extra_actions
 		if card.skips_next_uno:
 			_skip_player_turn = true
-			_log("Your next UNO action will be skipped.")
+			_log("Vas a perder tu próxima acción UNO.")
 
 		if enemy_hand.is_empty():
+			enemy_allout_pot += _take_pot("enemy")
 			player_health -= ALL_OUT_DAMAGE
-			_log("Enemy All-Out Attack deals %d damage." % ALL_OUT_DAMAGE)
+			_log("Ataque total del rival: %d de daño." % ALL_OUT_DAMAGE)
 			if _check_outcome():
 				return
 			_draw_to(enemy_hand, STARTING_HAND_SIZE)
-			_log("Enemy receives a new hand.")
+			_log("El rival recibe una mano nueva.")
 	if actions > 0 and played >= MAX_REPLAY_CHAIN:
-		_log("Enemy Replay chain ended after %d cards." % MAX_REPLAY_CHAIN)
+		_log("La cadena de Repetir del rival se corta tras %d cartas." % MAX_REPLAY_CHAIN)
 
 
 ## Damage of the next scheduled attack. Profiles with "attack_growth" hit harder
@@ -292,6 +372,59 @@ func next_attack_damage() -> int:
 	return attack_damage_for_round((completed_rounds / interval + 1) * interval)
 
 
+## The ¡UNO! duel: whenever a hand is down to one card, both race to call it; the slower one
+## eats two. Played at the table (a reflex test); the encounter only says when one is due and
+## settles it. Each time a hand gets down to one card there is one duel.
+const UNO_DRAW := 2
+var _uno_done := {"player": false, "enemy": false}
+
+
+## "player", "enemy" or "": a hand at one card that has not had its duel yet.
+func uno_due() -> String:
+	if phase == PHASE_FINISHED:
+		return ""
+	if player_hand.size() != 1:
+		_uno_done["player"] = false
+	if enemy_hand.size() != 1:
+		_uno_done["enemy"] = false
+	if player_hand.size() == 1 and not _uno_done["player"]:
+		return "player"
+	if enemy_hand.size() == 1 and not _uno_done["enemy"]:
+		return "enemy"
+	return ""
+
+
+## The duel over `who`'s last card: pure reflex, and somebody always pays. `player_first` the
+## player called it first, `false_start` the player called before the signal. The first to call
+## wins, whoever's card it is: the other eats UNO_DRAW (each card eaten, one of their chips,
+## same as a +2) and the winner takes the pot. Returns {"loser", "drawn", "hurt", "healed", "pot"}.
+func resolve_uno(who: String, player_first: bool, false_start: bool) -> Dictionary:
+	_uno_done[who] = true
+	var loser := "player" if false_start or not player_first else "enemy"
+	var drawn: Array[Card] = []
+	var hurt := 0
+	var healed := 0
+	if loser == "player":
+		var had := player_hand.size()
+		_draw_to(player_hand, UNO_DRAW)
+		drawn.assign(player_hand.slice(had))
+		hurt = drawn.size()
+		player_health -= hurt
+		_log("UNO: robas %d y pierdes %d." % [drawn.size(), hurt])
+	else:
+		var had_e := enemy_hand.size()
+		_draw_to(enemy_hand, UNO_DRAW)
+		drawn.assign(enemy_hand.slice(had_e))
+		_log("UNO: el rival roba %d." % drawn.size())
+		if not drawn.is_empty():
+			var h0 := player_healed
+			_damage_enemy(drawn.size())
+			healed = player_healed - h0
+	var pot := _take_pot("enemy" if loser == "player" else "player")
+	_check_outcome()
+	return {"loser": loser, "drawn": drawn, "hurt": hurt, "healed": healed, "pot": pot}
+
+
 func has_power(power: String) -> bool:
 	return (enemy_profile().get("powers", []) as Array).has(power)
 
@@ -302,26 +435,49 @@ func _try_steal() -> void:
 	if not has_power("steal_card") or player_hand.size() < 2:
 		return
 	var interval: int = enemy_profile().get("steal_interval", 2)
-	if completed_rounds % interval != 0:
+	if completed_rounds % interval == 0:
+		_steal_due = true
+	if not _steal_due:
 		return
-	var best := 0
+	if _tricked:
+		return              # (he already pulled something this round: it waits)
+	var best := -1
 	for index: int in range(player_hand.size()):
-		if _steal_value(player_hand[index]) > _steal_value(player_hand[best]):
+		if player_hand[index] == _just_drawn or not _turn_start_hand.has(player_hand[index]):
+			continue
+		if best < 0 or _steal_value(player_hand[index]) > _steal_value(player_hand[best]):
 			best = index
+	_just_drawn = null
+	if best < 0:
+		return
+	_steal_due = false
+	_tricked = true
 	var stolen: Card = player_hand[best]
 	player_hand.remove_at(best)
 	enemy_hand.append(stolen)
 	powers_used.append({"power": "steal_card", "card": stolen})
-	_log("%s steals your %s." % [enemy_profile()["name"], card_label(stolen)])
+	_log("%s te roba tu %s." % [enemy_profile()["name"], card_label(stolen)])
 
 
 func _steal_value(card: Card) -> int:
 	match card.kind:
+		Card.Kind.WILD_DRAW_FOUR:
+			return 120
 		Card.Kind.WILD:
 			return 100
+		Card.Kind.DRAW_TWO:
+			return 70
 		Card.Kind.REPLAY, Card.Kind.SKIP:
 			return 50
 	return card.number
+
+
+static func _count_color(hand: Array[Card], color: Card.CardColor) -> int:
+	var n := 0
+	for card: Card in hand:
+		if card.color == color:
+			n += 1
+	return n
 
 
 ## marked_cards: the standard color the player holds least of.
@@ -341,14 +497,79 @@ func _weakest_player_color() -> Card.CardColor:
 
 ## "unbeatable" profiles (the Devil) never drop below 1 HP: the hand is rigged.
 func _damage_enemy(amount: int) -> void:
+	if amount <= 0:
+		return
 	enemy_health -= amount
 	if enemy_profile().get("unbeatable", false):
 		enemy_health = maxi(enemy_health, 1)
+	if enemy_profile().get("soul_back", false):
+		# the chips you knock off his tower are yours: they come back to your stacks
+		var room := maxi(_start_health - player_health, 0)
+		if enemy_profile().get("pot_bets", false):
+			room = amount        # (at his table his souls are yours to win: no ceiling)
+		var back := clampi(amount, 0, room)
+		if back > 0:
+			player_health += back
+			player_healed += back
+			_log("Recuperas %d %s de tu alma." % [back, "ficha" if back == 1 else "fichas"])
+
+
+func _new_action() -> void:
+	player_bets = 0
+	player_pot_won = 0
+	bets_on.clear()
+	player_allout_pot = 0
+	enemy_allout_pot = 0
+
+
+## The card just thrown by `who` puts one of their chips in the pot (the Devil's table).
+func _bet(who: String, card: Card) -> void:
+	if not enemy_profile().get("pot_bets", false):
+		return
+	if who == "player":
+		if player_health <= 1:
+			return
+		player_health -= 1
+		pot_player += 1
+		player_bets += 1
+	else:
+		if enemy_health <= 1:
+			return
+		enemy_health -= 1
+		pot_enemy += 1
+	bets_on[card.get_instance_id()] = who
+
+
+## `who` takes the whole pot. Returns how many chips it was.
+func _take_pot(who: String) -> int:
+	var amount := pot_player + pot_enemy
+	if amount <= 0:
+		return 0
+	pot_player = 0
+	pot_enemy = 0
+	if who == "player":
+		player_health += amount
+		player_pot_won += amount
+		_log("Te llevas el bote: %d fichas." % amount)
+	else:
+		enemy_health += amount
+		_log("Se lleva el bote: %d fichas." % amount)
+	return amount
+
+
+func pot_total() -> int:
+	return pot_player + pot_enemy
+
+
+## No Wild comes to your hand any more: the prologue has gone on long enough.
+func _starving_wilds() -> bool:
+	var after: int = enemy_profile().get("starve_wilds_after", -1)
+	return after >= 0 and completed_rounds >= after
 
 
 func _play_to_discard(card: Card, wild_color: Card.CardColor) -> void:
 	discard_pile.append(card)
-	active_color = wild_color if card.kind == Card.Kind.WILD else card.color
+	active_color = wild_color if card.is_wild() else card.color
 
 
 func _draw_to(hand: Array[Card], count: int) -> int:
@@ -358,7 +579,14 @@ func _draw_to(hand: Array[Card], count: int) -> int:
 			_recycle_discard()
 		if draw_pile.is_empty():
 			break
-		hand.append(draw_pile.pop_back())
+		var at := draw_pile.size() - 1
+		if is_same(hand, player_hand) and _starving_wilds():
+			# (the deepest non-Wild instead: the Wilds stay down there for him)
+			while at >= 0 and draw_pile[at].is_wild():
+				at -= 1
+			if at < 0:
+				at = draw_pile.size() - 1
+		hand.append(draw_pile.pop_at(at))
 		drawn += 1
 	return drawn
 
@@ -371,7 +599,7 @@ func _recycle_discard() -> void:
 	discard_pile.clear()
 	discard_pile.append(top)
 	draw_pile.shuffle()
-	_log("Discard pile shuffled into the draw pile.")
+	_log("El descarte se baraja de vuelta al mazo.")
 
 
 func _check_outcome() -> bool:
@@ -380,18 +608,18 @@ func _check_outcome() -> bool:
 	if enemy_health <= 0:
 		phase = PHASE_FINISHED
 		result = "Victory"
-		_log("VICTORY — Enemy defeated.")
+		_log("VICTORIA — Rival derrotado.")
 		return true
 	if player_health <= 0:
 		phase = PHASE_FINISHED
 		result = "Defeat"
-		_log("DEFEAT — You were defeated.")
+		_log("DERROTA — Te ganaron.")
 		return true
 	return false
 
 
 func _log(message: String, round_number: int = -1) -> void:
 	var logged_round := completed_rounds + 1 if round_number == -1 else round_number
-	events.push_front("Round %d: %s" % [logged_round, message])
+	events.push_front("Ronda %d: %s" % [logged_round, message])
 	if events.size() > 10:
 		events.resize(10)
