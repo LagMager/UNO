@@ -1,12 +1,17 @@
 shader_type canvas_item;
-// Dirty, hand-made lettering for the comic's captions (no pixel grid): the letter edges waver
-// a little like a brush that dragged, the paint is uneven (lighter and darker blotches), bits
-// of it are worn off, and there are a few specks of dirt. Read in screen space so the wear does
-// not stretch with the glyphs.
+// The comic's captions as old rusty tin lettering, on the same coarse pixels as the pictures
+// (9/12: "le falta verse más pixelada y rusty, incluso 3D"):
+// - the glyphs are sampled on a grid of `cell` screen pixels (no HD letters on a pixel picture);
+// - the face is worn cream paint with rust coming through in patches, dithered, chipped;
+// - the label's shadow pass (drawn first, offset down-right) becomes the letters' dark rusted
+//   side, so they stand out of the picture like cut tin.
 
-uniform float waver = 0.9;      // px the edges are pushed about
-uniform float wear = 0.6;       // how much paint is missing in the worn patches
-uniform float blotch = 0.34;    // how uneven the paint is
+uniform float cell = 3.0;                              // screen pixels per pixel
+uniform vec3 paint : source_color = vec3(0.92, 0.84, 0.66);
+uniform vec3 rust : source_color = vec3(0.62, 0.29, 0.12);
+uniform vec3 rust_dark : source_color = vec3(0.32, 0.13, 0.06);
+uniform vec3 side : source_color = vec3(0.16, 0.07, 0.04);
+uniform float rustiness = 0.45;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -19,22 +24,43 @@ float vnoise(vec2 p) {
 	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
 }
 
+float bayer4(vec2 p) {
+	ivec2 i = ivec2(mod(p, 4.0));
+	int m[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+	return (float(m[i.y * 4 + i.x]) + 0.5) / 16.0;
+}
+
 void fragment() {
-	vec2 sp = FRAGCOORD.xy;
-	// the wavering edge: sample the glyph a hair off, by a slow noise
-	vec2 px = vec2(abs(dFdx(UV.x)), abs(dFdy(UV.y)));
-	vec2 off = (vec2(vnoise(sp / 7.0), vnoise(sp / 7.0 + 31.0)) - 0.5) * 2.0 * waver * px;
+	// the glyph, read on the coarse grid
+	vec2 step_uv = TEXTURE_PIXEL_SIZE * cell;
+	vec2 uv = (floor(UV / step_uv) + 0.5) * step_uv;
 	vec4 here = texture(TEXTURE, UV);
-	vec4 t = texture(TEXTURE, UV + off);
-	// COLOR comes in as vertex colour x texture: the vertex colour back, the new texture on it
+	vec4 t = texture(TEXTURE, uv);
+	// (COLOR is vertex colour x texture: get the vertex colour back, to know which pass this is)
 	vec4 vcol = here.a > 0.003 ? COLOR / max(here, vec4(0.003)) : COLOR;
-	vec4 c = clamp(vcol, 0.0, 1.0) * t;
-	// uneven paint: lighter and darker blotches
-	float bl = vnoise(sp / 18.0) * 0.7 + vnoise(sp / 5.0) * 0.3;
-	c.rgb *= 1.0 + (bl - 0.5) * 2.0 * blotch;
-	// worn patches and dry-brush streaks (horizontal-ish), and dirt specks
-	float worn = smoothstep(0.62, 0.9, vnoise(vec2(sp.x / 9.0, sp.y / 3.0)));
-	c.a *= 1.0 - wear * worn;
-	c.a *= 1.0 - 0.6 * step(0.985, hash(floor(sp / 2.0)));
-	COLOR = c;
+	float a = step(0.45, t.a) * clamp(vcol.a, 0.0, 1.0);
+	if (a <= 0.0) {
+		discard;
+	}
+	vec2 g = floor(FRAGCOORD.xy / cell);                 // one value per big pixel
+	float d = bayer4(g);
+	bool is_side = dot(vcol.rgb, vec3(0.299, 0.587, 0.114)) < 0.35;
+	vec3 col;
+	if (is_side) {
+		// the cut edge: dark, rusted, a little lighter toward the face
+		float n = vnoise(g / 3.0);
+		col = mix(side, rust_dark, step(d, n * 0.6));
+	} else {
+		// the painted face: patches of rust (big, slow noise) and pits (small), dithered
+		float patches = vnoise(g / 9.0) * 0.65 + vnoise(g / 3.0) * 0.35;
+		float r = smoothstep(0.62, 0.95, patches) * rustiness * 1.6;
+		col = paint * (0.9 + 0.12 * vnoise(g / 2.0));
+		col = mix(col, rust, step(d, r));
+		col = mix(col, rust_dark, step(d, r * r * 0.7));
+		// chips: the paint and the tin are both gone, the picture shows through
+		if (hash(g) > 0.988 || (r > 0.6 && hash(g + 7.0) > 0.85)) {
+			discard;
+		}
+	}
+	COLOR = vec4(col, a);
 }

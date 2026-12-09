@@ -21,7 +21,7 @@ const FELL := preload("res://assets/fonts/IMFellEnglish-Italic.ttf")
 const TYPE := preload("res://assets/fonts/SpecialElite-Regular.ttf")   # (no longer used for captions)
 ## The captions in old book print (IM Fell English), a little open, in brown ink, like the menu's
 ## lettering: the typewriter face read heavy, flat and cartoonish on the paintings
-const PRINT := preload("res://assets/fonts/IMFellEnglish-Italic.ttf")   # (thin old-book italics, painted on)
+const PRINT := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")   # (9/12: upright, as rusty tin letters: caption_ink.gdshader)
 const CAPTION_INK := Color(0.93, 0.87, 0.74)
 static var _print_var: FontVariation
 
@@ -33,7 +33,7 @@ static func _print_font() -> FontVariation:
 		_print_var.spacing_glyph = 1
 		_print_var.spacing_space = 2
 	return _print_var
-const CAPTION_SIZE := 28
+const CAPTION_SIZE := 31
 const PAPER := Color(0.055, 0.045, 0.04)
 const BONE := Color(0.92, 0.85, 0.7)
 const INK := Color(0.07, 0.05, 0.04)
@@ -118,10 +118,10 @@ func _ready() -> void:
 		cap.add_theme_font_override("font", _print_font())
 		cap.add_theme_font_size_override("font_size", CAPTION_SIZE)
 		cap.add_theme_color_override("font_color", CAPTION_INK)
-		cap.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
-		cap.add_theme_constant_override("shadow_offset_x", 2)
-		cap.add_theme_constant_override("shadow_offset_y", 2)
-		cap.add_theme_constant_override("shadow_outline_size", 6)
+		cap.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.03, 1.0))   # (the letters' rusted side)
+		cap.add_theme_constant_override("shadow_offset_x", 4)
+		cap.add_theme_constant_override("shadow_offset_y", 6)
+		cap.add_theme_constant_override("shadow_outline_size", 3)
 		var ink := ShaderMaterial.new()          # dirty, worn paint (caption_ink.gdshader)
 		ink.shader = preload("res://resources/shaders/caption_ink.gdshader")
 		cap.material = ink
