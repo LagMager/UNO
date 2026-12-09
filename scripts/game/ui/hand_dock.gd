@@ -31,7 +31,7 @@ var _current_session: RefCounted
 var spread := 0.0
 ## While locked (a round is being shown) the cards and the draw button ignore clicks.
 var locked := false
-const GATHERED_SEPARATION := -84.0
+const GATHERED_SEPARATION := -70.0   # (was -84: the fan closed so tight you could not tell which card he took)
 const SPREAD_SEPARATION := -60.0
 const FAN_ANGLE := 0.42
 const LIFT := 36.0
@@ -52,14 +52,29 @@ func _ready() -> void:
 	_build_color_choices()
 
 
+## While the table replays a round: the hand the player has SEEN so far (a card leaves it when
+## his hand takes it, joins it when it lands), not the round's end state. null = the real hand.
+## (asked at every render: the table's seen hand, or null for the real one)
+var shown_source: Callable
+
+
 func render_dock(session: RefCounted) -> void:
 	_current_session = session
 	var encounter = session.encounter
-	hand_label.text = "Your hand (%d cards)" % encounter.player_hand.size()
-	restart_button.text = "Restart run" if session.mode in [RunSessionScript.MODE_RUN, RunSessionScript.MODE_MAP] else "Restart encounter"
-	deck_button.text = "Deck (%d)" % encounter.player_deck.size()
-	next_button.text = "Return to map" if session.mode == RunSessionScript.MODE_MAP else "Next encounter"
+	var shown: Variant = shown_source.call() if shown_source.is_valid() else null
+	var hand: Array = encounter.player_hand if shown == null else shown
+	hand_label.text = "Tu mano (%d cartas)" % encounter.player_hand.size()
+	restart_button.text = "Reiniciar partida" if session.mode in [RunSessionScript.MODE_RUN, RunSessionScript.MODE_MAP] else "Reiniciar duelo"
+	deck_button.text = "Baraja (%d)" % encounter.player_deck.size()
+	next_button.text = "Volver al mapa" if session.mode == RunSessionScript.MODE_MAP else "Siguiente duelo"
 	next_button.visible = session.can_advance_run()
+	# restarting and switching modes are for testing: not in a real game (the bet, the map)
+	var real: bool = session.mode in [RunSessionScript.MODE_PROLOGUE, RunSessionScript.MODE_MAP]
+	restart_button.visible = not real
+	draw_button.visible = false     # (a click on the deck draws: table_stage)
+	deck_button.flat = true
+	deck_button.visible = not real     # (a corner label in the real game: noise)
+	choose_mode_button.visible = not real
 	draw_button.disabled = encounter.phase != Encounter.PHASE_PLAYER
 	color_row.visible = false
 	pending_wild_index = -1
@@ -68,8 +83,8 @@ func render_dock(session: RefCounted) -> void:
 		hand_row.remove_child(child)
 		child.queue_free()
 
-	for index: int in range(encounter.player_hand.size()):
-		var card: Card = encounter.player_hand[index]
+	for index: int in range(hand.size()):
+		var card: Card = hand[index]
 		var button := CARD_VIEW.instantiate() as CardViewControl
 		hand_row.add_child(button)
 		button.show_card(card)
@@ -107,7 +122,7 @@ func press_card(index: int) -> void:
 	var encounter = _current_session.encounter
 	if pending_wild_index >= 0 or encounter.phase != Encounter.PHASE_PLAYER or index < 0 or index >= encounter.player_hand.size():
 		return
-	if encounter.player_hand[index].kind == Card.Kind.WILD:
+	if encounter.player_hand[index].is_wild():
 		pending_wild_index = index
 		color_row.visible = false
 		draw_button.disabled = true
@@ -124,7 +139,7 @@ func choose_wild_color(color_arg: Variant) -> void:
 		return
 	var encounter = _current_session.encounter
 	var resolved_color: Card.CardColor = _parse_color_arg(color_arg)
-	if pending_wild_index >= 0 and pending_wild_index < encounter.player_hand.size() and encounter.player_hand[pending_wild_index].kind == Card.Kind.WILD:
+	if pending_wild_index >= 0 and pending_wild_index < encounter.player_hand.size() and encounter.player_hand[pending_wild_index].is_wild():
 		var index_to_play := pending_wild_index
 		card_play_requested.emit(index_to_play, resolved_color)
 
@@ -141,7 +156,7 @@ func _build_color_choices() -> void:
 		child.queue_free()
 	for color: Card.CardColor in Encounter.COLORS:
 		var choice := Button.new()
-		choice.text = "Choose " + Card.color_to_string(color)
+		choice.text = "Elegir " + Card.color_to_string(color)
 		choice.pressed.connect(choose_wild_color.bind(color))
 		color_row.add_child(choice)
 
@@ -201,6 +216,19 @@ func _apply_fan() -> void:
 		var target_y := -LIFT * k - sin(_time * 2.1 + i * 1.3) * 1.5
 		card.position.y = lerpf(card.position.y, target_y, 0.25)
 		card.scale = card.scale.lerp(Vector2.ONE * (1.06 if pulled else 1.0), 0.25)
+
+
+## Where a card of the fan rests (its global transform with no hover lift, no straightening
+## and no sway): the fists hold the fan by these, so a card pulled up doesn't drag a fist with it.
+func rest_xf(i: int) -> Transform2D:
+	var count := hand_row.get_child_count()
+	var card := hand_row.get_child(i) as Control
+	var u := 0.0 if count == 1 else float(i) / (count - 1) - 0.5
+	var eased := spread * spread * (3.0 - 2.0 * spread)
+	var rot := u * FAN_ANGLE * (1.0 + 0.3 * eased)
+	var piv := Vector2(card.size.x * 0.5, card.size.y * 1.9)
+	var local := Transform2D(rot, Vector2(card.position.x, 0.0) + piv) * Transform2D(0.0, -piv)
+	return hand_row.get_global_transform() * local
 
 
 ## The card under the mouse, tested in each card's own (rotated) space against

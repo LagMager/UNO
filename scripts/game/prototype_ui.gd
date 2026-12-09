@@ -1,6 +1,7 @@
 extends Control
 
 const RunSessionScript = preload("res://scripts/game/run_session.gd")
+const OnboardingScript = preload("res://scripts/ui/onboarding.gd")
 const RunControllerScript = preload("res://scripts/run/run_controller.gd")
 const RunStateScript = preload("res://scripts/run/run_state.gd")
 const MapGeneratorScript = preload("res://scripts/map/map_generator.gd")
@@ -36,6 +37,7 @@ const ScreenBurnScript = preload("res://scripts/ui/screen_burn.gd")
 const PausePanelScript = preload("res://scripts/menu/pause_panel.gd")
 const DialogueOverlayScript = preload("res://scripts/ui/dialogue_overlay.gd")
 const DevilPrologue = preload("res://scripts/content/devil_prologue.gd")
+const ComicIntroScript = preload("res://scripts/ui/comic_intro.gd")
 ## Gold and health for a shop opened from the menu (just to look around).
 const PREVIEW_GOLD := 100
 const PREVIEW_WOUNDS := 6
@@ -43,6 +45,10 @@ const PREVIEW_WOUNDS := 6
 var run_session: RefCounted
 var run_controller: RunControllerScript
 var decision_runner_factory: Callable = Callable()
+var onboarding: OnboardingScript
+var help_button: Button
+var eye_button: Button
+var uno_button: Button
 var shop_screen: ShopScreenScript
 var _shop_preview := false
 var _rest_preview := false
@@ -58,6 +64,7 @@ var pause_panel: PausePanelScript
 var rest_screen: RestScreenScript
 ## Cutscenes over the table (the bet with the Devil).
 var dialogue: DialogueOverlayScript
+var comic: ComicIntroScript
 ## Bumped whenever the prologue starts or is left, so a stale outro never starts a run.
 var _prologue_id := 0
 var _prologue_dealt := false
@@ -113,15 +120,27 @@ func _ready() -> void:
 		# the page picked to write over, or the first empty one
 		SaveGameScript.slot = slot if slot >= 0 else SaveGameScript.pick_slot_for_new_run()
 		SaveGameScript.clear()
+		# the comic first (the Forastero comes to the Cantina), then the bet at the table
+		main_menu.visible = false
+		comic.devil_panel = 3          # "Y alguien ya lo estaba esperando": he is there
+		await comic.play()
 		start_prologue())
 	main_menu.continue_requested.connect(continue_run)
 	main_menu.debug_requested.connect(show_selection)
 	selection_view.back_requested.connect(show_main_menu)
+	comic = ComicIntroScript.new()
+	add_child(comic)
 	dialogue = DialogueOverlayScript.new()
 	add_child(dialogue)
 	move_child(dialogue, deck_dialog.get_index())
 	dialogue.line_started.connect(_on_prologue_cue)
+	dialogue.said.connect(_on_said)
+	dialogue.stressed.connect(_on_stressed)
+	dialogue.player_names = [DevilPrologue.PLAYER]
 	dialogue.point_resolver = _tutorial_point
+	dialogue.speaker_anchor = _speaker_anchor
+	# he has not said who he is: his lines go under "???" (the HUD and the log still know him)
+	dialogue.display_names = {DevilPrologue.DEVIL: "???"}
 	pause_panel = PausePanelScript.new()
 	add_child(pause_panel)
 	move_child(pause_panel, deck_dialog.get_index())
@@ -137,10 +156,58 @@ func _ready() -> void:
 	# The old gray enemy box stays for layout and tests; the rival is now drawn at the table.
 	enemy_stage.modulate.a = 0.0
 	table_stage.hand_row = hand_dock.hand_row
+	table_stage.rest_xf = hand_dock.rest_xf
+	# drawing is a click on the deck on the table (the button is gone)
+	table_stage.draw_action = hand_dock.request_draw
+	table_stage.cinematic = func() -> bool: return (dialogue != null and dialogue.is_cinematic()) or (onboarding != null and onboarding.is_open())
+	table_stage.can_draw = func() -> bool:
+		return not hand_dock.draw_button.disabled and hand_dock.pending_wild_index < 0 				and (dialogue == null or not dialogue.is_playing()) and table_stage.is_visible_in_tree()
 	table_stage.busy_changed.connect(hand_dock.set_locked)
+	table_stage.hands_changed.connect(render)
+	table_stage.devil_bark.connect(func(text: String) -> void: dialogue.bark(text, DevilPrologue.DEVIL))
+	hand_dock.shown_source = table_stage.shown_hand
 	var picker := WildPickerScript.new()
 	picker.duel = table_stage.duel
 	add_child(picker)
+	# how to play: pictures of the rules (once at the prologue, any time from the "?")
+	onboarding = OnboardingScript.new()
+	onboarding.duel = table_stage.duel
+	add_child(onboarding)     # (on top of everything: under the stage, CombatView ate its clicks)
+	help_button = Button.new()
+	help_button.text = "?"
+	help_button.tooltip_text = "Cómo se juega"
+	help_button.custom_minimum_size = Vector2(40, 40)
+	help_button.focus_mode = Control.FOCUS_NONE
+	help_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	help_button.position = Vector2(-56, 14)
+	help_button.pressed.connect(func() -> void:
+		if not onboarding.is_open():
+			onboarding.open())
+	_corner_layer().add_child(help_button)
+	# his eye, any time you want to see it (it reads your hand when he cheats)
+	eye_button = Button.new()
+	eye_button.text = "ojo"
+	eye_button.tooltip_text = "Ver el ojo"
+	eye_button.custom_minimum_size = Vector2(40, 40)
+	eye_button.focus_mode = Control.FOCUS_NONE
+	eye_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	eye_button.position = Vector2(-104, 14)
+	eye_button.pressed.connect(func() -> void:
+		if not table_stage.is_busy() and not onboarding.is_open():
+			table_stage._eye_read([Card.CardColor.RED, Card.CardColor.BLUE, Card.CardColor.GREEN, Card.CardColor.YELLOW].pick_random()))
+	_corner_layer().add_child(eye_button)
+	# a practice ¡UNO! duel, to try the reflex any time (nothing is drawn or paid)
+	uno_button = Button.new()
+	uno_button.text = "UNO"
+	uno_button.tooltip_text = "Probar el duelo de UNO"
+	uno_button.custom_minimum_size = Vector2(40, 40)
+	uno_button.focus_mode = Control.FOCUS_NONE
+	uno_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	uno_button.position = Vector2(-176, 14)
+	uno_button.pressed.connect(func() -> void:
+		if not table_stage.is_busy() and not onboarding.is_open():
+			table_stage.practice_uno())
+	_corner_layer().add_child(uno_button)
 	hand_dock.wild_requested.connect(picker.open)
 	picker.color_chosen.connect(hand_dock.choose_wild_color)
 	picker.cancelled.connect(hand_dock.cancel_wild)
@@ -164,14 +231,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if pause_panel == null or _scenery in ["main_menu", "menu", ""]:
 		return
+	if dialogue != null and dialogue._playing:
+		return      # during a cutscene, Esc held fills the skip arrow (HoldSkip), not the pause
 	if pause_panel.visible:
 		pause_panel.visible = false
 	else:
 		pause_panel.open(map_view.get_seed())
 		if map_view.debug_tools:
-			pause_panel.set_can_save(false, "not in debug runs")
+			pause_panel.set_can_save(false, "no en partidas de prueba")
 		else:
-			pause_panel.set_can_save(_scenery == "map", "only on the map")
+			pause_panel.set_can_save(_scenery == "map", "solo en el mapa")
 	get_viewport().set_input_as_handled()
 
 
@@ -239,12 +308,83 @@ func start_prologue() -> void:
 	if id != _prologue_id:
 		return
 	_finish_intro_staging()
+	if true:
+		# the rules, in pictures, once the cards are in your hand (every prologue: Esc skips)
+		while table_stage._dealing and id == _prologue_id:
+			await get_tree().process_frame
+		if id != _prologue_id:
+			return
+		await onboarding.open()
+		if id != _prologue_id:
+			return
 	await _tutorial("start")
 	if id == _prologue_id:
 		await _check_tutorial()
 
 
+## The corner buttons (? and ojo) live on their own layer over everything: on the table stage
+## the combat column covered them and ate the click.
+var _corner: CanvasLayer
+
+
+func _corner_layer() -> CanvasLayer:
+	if _corner == null:
+		_corner = CanvasLayer.new()
+		_corner.layer = 20
+		add_child(_corner)
+		var tick := Timer.new()
+		tick.wait_time = 0.2
+		tick.autostart = true
+		tick.timeout.connect(_sync_corner)
+		add_child(tick)
+	return _corner
+
+
+## (only over the duel: not on the map, the shop or a menu)
+func _sync_corner() -> void:
+	if _corner != null:
+		# (not while he talks: the skip arrow lives in that corner)
+		_corner.visible = table_stage != null and table_stage.is_visible_in_tree() and is_visible_in_tree() and not (dialogue != null and dialogue.is_playing()) and not onboarding.is_open()
+
+
 ## What each "cue" in the prologue's lines does to the table scene.
+## The Devil's jaw works while his line is typed (CHARS_PER_SECOND).
+func _on_said(who: String, text: String) -> void:
+	if who == DevilPrologue.DEVIL:
+		table_stage.duel.talk_for(maxf(0.6, text.length() / DialogueOverlayScript.CHARS_PER_SECOND))
+
+
+## A stressed word lands: the scene answers it (his grin flares when he savours a word, the room
+## jumps on a threat, the camera leans in on a weighty one).
+func _on_stressed(who: String, kind: String) -> void:
+	if table_stage == null or table_stage.duel == null or not table_stage.is_visible_in_tree():
+		return
+	var duel = table_stage.duel
+	match kind:
+		"savour":
+			duel._grin_flare = maxf(duel._grin_flare, 0.7)
+			duel.punch(4.0)
+		"threat":
+			duel.shake(1.4)
+			duel.punch(8.0)
+			duel.kick(Vector3(0, 0, -0.04))
+			duel._grin_flare = 1.0
+			duel._lamp_kick = 1.0
+		_:
+			duel.punch(3.0)
+			duel.kick(Vector3(0, -0.01, -0.02))
+
+
+## Where a speaker is on screen, for their speech bubble: the Devil's head at the table, the
+## player down at the bottom (his seat is the camera); anyone else: nowhere (a plain box).
+func _speaker_anchor(who: String) -> Vector2:
+	if who == DevilPrologue.DEVIL and table_stage != null and table_stage.duel != null:
+		return table_stage.duel.head_bubble_pos()
+	if who == DevilPrologue.PLAYER:
+		return Vector2(dialogue.size.x * 0.5, dialogue.size.y * 0.97)
+	return Vector2.INF
+
+
 func _on_prologue_cue(_index: int, line: Dictionary) -> void:
 	if run_session.mode != RunSessionScript.MODE_PROLOGUE:
 		return
@@ -258,14 +398,22 @@ func _on_prologue_cue(_index: int, line: Dictionary) -> void:
 		"appear":
 			duel.stage_darkness(0.0, 0.8)
 			duel.stage_appear()
+			_thunder()                        # he is in the chair: the sky cracks
+			# (stage_appear: he shows up all at once and tips his hat at once, see duel_view)
 		"close":
 			duel.stage_close()
 		"sit":
 			duel.stage_release()
+		"tower":
+			duel.present_tower()
+		"chips":
+			table_stage.give_soul()
 		"deal":
+			MusicDirector.play(MusicDirector.BOSS, 4.0)   # his theme gives way to the duel's
 			_deal_prologue()
 		"red":
 			duel.stage_lamp_tint(PROLOGUE_LAMP)
+			duel.stage_brimstone()     # the sulphur: embers for eyes, the grin red-hot, smoke off the cards
 
 
 ## The intro is over (read or skipped): whatever it didn't get to, done now.
@@ -277,7 +425,19 @@ func _finish_intro_staging() -> void:
 	duel.stage_release()
 	duel.stage_lamp_tint(PROLOGUE_LAMP, 0.5)
 	table_stage.set_player_present(true)
+	MusicDirector.play(MusicDirector.BOSS, 3.0)
 	_deal_prologue()
+
+
+## A thunderclap (the music ducks under it).
+func _thunder() -> void:
+	var snd := AudioStreamPlayer.new()
+	snd.stream = ComicIntroScript.THUNDER
+	snd.volume_db = -3.0
+	add_child(snd)
+	snd.play()
+	snd.finished.connect(snd.queue_free)
+	MusicDirector.duck(1.2, -10.0)
 
 
 func _deal_prologue() -> void:
@@ -306,6 +466,11 @@ func _after_prologue_action(previous_enemy_health: int) -> void:
 			return
 		if id != _prologue_id:
 			return
+		# every time he reads your hand he says which colour he wants, and shows it
+		var want := _marked_swatch()
+		if want.a > 0.0:
+			dialogue.bark((DevilPrologue.MARKED_ASK_NONE if _marked_held() == 0 else DevilPrologue.MARKED_ASK).pick_random(), DevilPrologue.DEVIL, want)
+			return
 		if await _check_tutorial():
 			return
 		if encounter.enemy_health < previous_enemy_health and randf() < 0.35:
@@ -318,6 +483,10 @@ func _after_prologue_action(previous_enemy_health: int) -> void:
 	if id != _prologue_id:
 		return
 	await dialogue.play(DevilPrologue.OUTRO)
+	if id != _prologue_id:
+		return
+	# what happens to you, as a comic page: the shot, your soul in his pocket, the floor's mouth
+	await play_defeat_comic()
 	if id != _prologue_id:
 		return
 	_prologue_id += 1
@@ -359,8 +528,24 @@ func _announce_powers() -> bool:
 	if _tutorial_on:
 		await dialogue.play(lines, false)
 		return true
-	dialogue.bark(str(lines[0]["text"]), DevilPrologue.DEVIL)
+	dialogue.bark(str(lines[0]["text"]), DevilPrologue.DEVIL, _marked_swatch() if fresh[0] == "marked_cards" else Color(0, 0, 0, 0))
 	return true
+
+
+## How many of the colour he asked for you held when he read your hand (-1: he didn't).
+func _marked_held() -> int:
+	for used: Dictionary in encounter.powers_used:
+		if used["power"] == "marked_cards":
+			return int(used.get("held", 0))
+	return -1
+
+
+## The colour he asked for this round with his marked cards (transparent: he didn't).
+func _marked_swatch() -> Color:
+	for used: Dictionary in encounter.powers_used:
+		if used["power"] == "marked_cards":
+			return table_stage.duel.ACTIVE_COLORS.get(used["color"], Color(0, 0, 0, 0))
+	return Color(0, 0, 0, 0)
 
 
 ## On the player's turn: the lesson this moment calls for, if any (one at a time).
@@ -373,14 +558,14 @@ func _check_tutorial() -> bool:
 	var has_action := false
 	for card: Card in hand:
 		any_playable = any_playable or encounter.can_play(card)
-		has_wild = has_wild or card.kind == Card.Kind.WILD
-		has_action = has_action or card.kind in [Card.Kind.REPLAY, Card.Kind.SKIP]
+		has_wild = has_wild or card.is_wild()
+		has_action = has_action or card.kind in [Card.Kind.REPLAY, Card.Kind.SKIP, Card.Kind.DRAW_TWO]
 	var wanted: Array[String] = []
-	if encounter.completed_rounds >= 1:
+	if encounter.player_health < encounter.STARTING_HEALTH:
 		wanted.append("first_attack")
 	if not any_playable:
 		wanted.append("no_match")
-	if encounter.completed_rounds >= 2:
+	if hand.size() == 1:
 		wanted.append("growth")
 	if has_wild:
 		wanted.append("wild")
@@ -403,11 +588,13 @@ func _tutorial_point(point: String) -> Rect2:
 		"hand":
 			return hand_dock.hand_row.get_global_rect()
 		"draw":
-			return hand_dock.draw_button.get_global_rect()
+			var d: Vector2 = table_stage.duel.global_position + table_stage.duel.deck_screen_pos()
+			return Rect2(d - Vector2(70, 50), Vector2(140, 100))
 		"health":
-			return combat_hud.status_label.get_global_rect()
+			var c: Vector2 = table_stage.duel.global_position + table_stage.duel.chips_screen_pos()
+			return Rect2(c - Vector2(90, 30), Vector2(180, 110))
 		"log":
-			return action_log_panel.get_global_rect()
+			return combat_hud.life_rect()
 	return Rect2()
 
 
@@ -501,6 +688,7 @@ func play_card(index: int, wild_color: Card.CardColor = Card.CardColor.WILD) -> 
 	if index >= 0 and index < hand_dock.hand_row.get_child_count():
 		var button: Control = hand_dock.hand_row.get_child(index)
 		from_rect = Rect2(button.global_position - table_stage.global_position, button.size)
+	table_stage.begin_round()
 	if encounter.play_player_card(index, wild_color):
 		render()
 		table_stage.play_round(before, encounter, played, from_rect, false)
@@ -509,16 +697,21 @@ func play_card(index: int, wild_color: Card.CardColor = Card.CardColor.WILD) -> 
 			enemy_stage.show_hit(damage)
 		_sync_map_defeat_if_needed()
 		_after_prologue_action(previous_health)
+	else:
+		table_stage.end_round_unplayed()
 
 
 func draw_card() -> void:
 	var before: Dictionary = table_stage.snapshot(encounter)
 	var previous_health: int = encounter.enemy_health
+	table_stage.begin_round()
 	if encounter.draw_player_card():
 		render()
 		table_stage.play_round(before, encounter, null, Rect2(), true)
 		_sync_map_defeat_if_needed()
 		_after_prologue_action(previous_health)
+	else:
+		table_stage.end_round_unplayed()
 
 
 func select_reward(index: int) -> void:
@@ -544,6 +737,8 @@ func render() -> void:
 	enemy_stage.render_enemy(encounter)
 	reward_panel.render_rewards(run_session)
 	action_log_panel.render_log(encounter)
+	# the play-by-play is a testing aid: a real game (the bet, the map) reads the table itself
+	action_log_panel.visible = not (run_session.mode in [RunSessionScript.MODE_PROLOGUE, RunSessionScript.MODE_MAP])
 	hand_dock.render_dock(run_session)
 	table_stage.sync_now(encounter)
 	update_layout()
@@ -563,6 +758,9 @@ func update_layout() -> void:
 
 func _open_combat(staged := false) -> void:
 	_set_scenery("table")
+	# facing the Devil again (a loaded game, a rematch): the duel's music
+	if not staged and encounter.enemy_id == "diablo":
+		MusicDirector.play(MusicDirector.BOSS, 3.0)
 	table_stage.new_encounter(encounter, staged)
 	enemy_stage.clear_hit_effects()
 	selection_view.visible = false
@@ -574,6 +772,9 @@ func _open_combat(staged := false) -> void:
 
 func _show_map(_state: RunStateScript = null) -> void:
 	_set_scenery("map")
+	var map_song := MusicDirector.map_theme()
+	if map_song != null:
+		MusicDirector.play(map_song, 3.0)     # the descent through the circles
 	# back on the map: the run is saved here (not the debug ones)
 	if not map_view.debug_tools:
 		_save_run()
@@ -694,6 +895,25 @@ func _on_interaction_finished(pending_encounter: EncounterDataScript) -> void:
 		show_selection()
 		return
 	run_controller.complete_non_combat_interaction(pending_encounter)
+
+
+## The page of the comic when he wins (assets/comic/defeat/, drawn in Gemini; prompts in
+## Idea videojuego/modelos_tripo/zonas/menu_umbral/prompts.md, section 10).
+const DEFEAT_PANELS := [
+	[Rect2(0.04, 0.04, 0.56, 0.44), "La última bala nunca fue tuya.", Vector2(0.62, 0.4)],
+	[Rect2(0.62, 0.04, 0.34, 0.44), "Algo tibio se desprende de tu pecho. Él lo guarda como quien guarda una moneda.", Vector2(0.5, 0.55)],
+	[Rect2(0.04, 0.52, 0.92, 0.44), "Y el piso de la cantina se abre como una boca.", Vector2(0.5, 0.6)],
+]
+
+
+func play_defeat_comic() -> void:
+	MusicDirector.play(MusicDirector.DEVIL, 4.0)     # his theme again, over what he did to you
+	var page := ComicIntroScript.new()
+	page.dir = "res://assets/comic/defeat/"
+	page.panels = DEFEAT_PANELS
+	add_child(page)
+	await page.play()
+	page.queue_free()
 
 
 func _sync_map_defeat_if_needed() -> void:
