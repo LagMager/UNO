@@ -6241,7 +6241,10 @@ const ROPE_COLS := [Color(0.66, 0.48, 0.3), Color(0.5, 0.35, 0.21)]
 const ASH := Color(0.13, 0.1, 0.085)
 const EMBER := Color(1.0, 0.45, 0.12)
 const FUSE_SEGS := 96
-const FUSE_DEPTH := 0.42
+const FUSE_DEPTH := 0.32
+## (9/12: "la mecha queda un poco cubierta": it was behind your cards (0.34). In front of them
+## now, and every size of it scaled by this so it looks the same as it did at 0.42)
+const FUSE_K := FUSE_DEPTH / 0.42
 ## The burnt stretch left behind the flame (share of the fuse): ember, then ash, then gone.
 const FUSE_ASH := 0.06
 ## (9/12: "no era 100% recta sino que tenía como profundidad e iba curvándose... y el fuego lo
@@ -6272,7 +6275,7 @@ func _build_fuse() -> void:
 		for kind: int in range(3):
 			var mi := MeshInstance3D.new()
 			var cm := CylinderMesh.new()
-			var r: float = [0.0026, 0.0040, 0.0034][kind]
+			var r: float = [0.0026, 0.0040, 0.0034][kind] * FUSE_K
 			cm.top_radius = r
 			cm.bottom_radius = r
 			cm.height = 1.0
@@ -6332,7 +6335,7 @@ func _build_fuse() -> void:
 	_fuse_num.font_size = 64
 	_fuse_num.outline_size = 16
 	_fuse_num.outline_modulate = Color(0.05, 0.03, 0.025)
-	_fuse_num.pixel_size = 0.00045
+	_fuse_num.pixel_size = 0.00045 * FUSE_K
 	_fuse_num.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_fuse_num.no_depth_test = true
 	_fuse_num.shaded = false
@@ -6399,7 +6402,7 @@ func _update_fuse(delta: float) -> void:
 			seg.visible = shown
 			if not shown:
 				continue
-			var extra: float = [0.0, 0.0025, 0.004][kind]
+			var extra: float = [0.0, 0.0025, 0.004][kind] * FUSE_K
 			var nudge: Vector2 = [Vector2.ZERO, Vector2.ZERO, Vector2(3.0, 5.0)][kind]
 			# (overlapping a hair: no seams in the coil's tight turns)
 			var a := _fuse_point(maxf(t0 - 0.002, 0.0), drop, extra, nudge)
@@ -6435,7 +6438,7 @@ func _update_fuse(delta: float) -> void:
 	_fuse_spark.visible = on
 	_fuse_bits.emitting = on
 	var flick := 0.8 + 0.2 * sin(_time * (37.0 if hot else 19.0)) * sin(_time * 8.1)
-	_fuse_spark.scale = Vector3.ONE * (1.0 + (0.5 if hot else 0.0)) * flick * e
+	_fuse_spark.scale = Vector3.ONE * (1.0 + (0.5 if hot else 0.0)) * flick * e * FUSE_K
 	_fuse_light.light_energy = (1.4 if hot else 0.8) * flick * e
 	# the countdown over the spark: each number bigger, redder and shakier than the last
 	var sec := ceili(seconds) if hot else 0
@@ -6447,8 +6450,8 @@ func _update_fuse(delta: float) -> void:
 	if sec > 0:
 		var level := float(5 - sec)        # 1 at "4" .. 4 at "1"
 		_fuse_num.text = str(sec)
-		var shake := Vector3(sin(_time * 70.0), cos(_time * 53.0), 0.0) * 0.0012 * level
-		_fuse_num.global_position = tip + camera.global_transform.basis.y * (0.022 + 0.004 * level) + shake
+		var shake := Vector3(sin(_time * 70.0), cos(_time * 53.0), 0.0) * 0.0012 * level * FUSE_K
+		_fuse_num.global_position = tip + camera.global_transform.basis.y * (0.022 + 0.004 * level) * FUSE_K + shake
 		# (9/12: not bigger each second: hotter. The color goes from ember to blood, the
 		# outline glows, a beat of a pulse on each tick; the spark and the cord do the rest)
 		_fuse_num.scale = Vector3.ONE * (1.0 + 0.12 * _fuse_pop)
