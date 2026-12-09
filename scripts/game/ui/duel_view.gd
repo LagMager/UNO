@@ -1995,10 +1995,33 @@ func _set_held_stack(count: int) -> void:
 		_held.add_child(extra)
 
 
-func rival_hurt() -> void:
+func rival_hurt(strength := 1.0) -> void:
 	_play("hurt", 0.08)
 	_expression(1.7, 0.5)
 	_grin_to(0.3, 0.6)
+	# (9/12: "que se note el daño": the clip alone was lost under his card arm) a blow on top
+	# of it: his body knocked back on a spring, the head snapped aside, a red flare on him
+	_hit_v += 11.0 * clampf(strength, 0.5, 2.0)
+	_hit_side = -_hit_side
+	if _hit_light == null and _rival != null:
+		_hit_light = OmniLight3D.new()
+		_hit_light.light_color = Color(1.0, 0.18, 0.08)
+		_hit_light.omni_range = 0.9
+		_hit_light.light_energy = 0.0
+		_world.add_child(_hit_light)
+	if _hit_light != null:
+		_hit_light.global_position = _bone_pos("head") + Vector3(0, -0.15, 0.25)
+		_hit_light.light_energy = 7.0 * clampf(strength, 0.6, 1.6)
+		var t := create_tween()
+		t.tween_property(_hit_light, "light_energy", 0.0, 0.45).set_ease(Tween.EASE_OUT)
+	shake(0.35 * strength)
+
+
+## The blow he takes (rival_hurt): a damped spring 0 -> back -> settles, and which way his head goes.
+var _hit_x := 0.0
+var _hit_v := 0.0
+var _hit_side := 1.0
+var _hit_light: OmniLight3D
 
 
 func rival_shoot() -> void:
@@ -3152,18 +3175,20 @@ func _apply_tics() -> void:
 	var head := _skeleton.find_bone("head")
 	var neck := _skeleton.find_bone("neck")
 	var spine := _skeleton.find_bone("spine")
-	var t := _tic + wander + Vector3(GAZE_PITCH, 0.0, GAZE_ROLL) * _gaze_down
+	_hit_v += (-_hit_x * 90.0 - _hit_v * 9.0) * _dt
+	_hit_x += _hit_v * _dt
+	var t := _tic + wander + Vector3(GAZE_PITCH, 0.0, GAZE_ROLL) * _gaze_down + Vector3(0.0, 0.45 * _hit_side, 0.22 * _hit_side) * _hit_x
 	if head >= 0:
 		_skeleton.set_bone_pose_rotation(head, _skeleton.get_bone_pose_rotation(head) * Quaternion.from_euler(t * 0.6))
 	if neck >= 0:
 		_skeleton.set_bone_pose_rotation(neck, _skeleton.get_bone_pose_rotation(neck) * Quaternion.from_euler(t * 0.4))
 	if spine >= 0:
-		_skeleton.set_bone_pose_rotation(spine, _skeleton.get_bone_pose_rotation(spine) * Quaternion.from_euler(Vector3(_spine_tic + GAZE_LEAN * _gaze_down, 0, 0)))
+		_skeleton.set_bone_pose_rotation(spine, _skeleton.get_bone_pose_rotation(spine) * Quaternion.from_euler(Vector3(_spine_tic + GAZE_LEAN * _gaze_down - signf(GAZE_LEAN) * 0.22 * _hit_x, 0, 0.08 * _hit_side * _hit_x)))
 	# leaning over you: he comes across the table, face close to yours
 	if _rival != null:
 		if _rival_home == Vector3.INF:
 			_rival_home = _rival.position
-		_rival.position = _rival_home + GAZE_REACH * _gaze_down
+		_rival.position = _rival_home + GAZE_REACH * _gaze_down - GAZE_REACH.normalized() * 0.07 * _hit_x
 
 
 func _update_fx(delta: float) -> void:
