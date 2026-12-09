@@ -651,7 +651,7 @@ func _deal_rival(count: int) -> void:
 
 
 ## The deal at a quicker pace than life (and back to the table's own after it).
-const DEAL_TEMPO := 1.2
+const DEAL_TEMPO := 1.5
 
 
 func _deal_tempo(on: bool) -> void:
@@ -1071,7 +1071,7 @@ func end_round_unplayed() -> void:
 
 
 ## The replay of a round runs this much quicker than life (the user: "más frenético").
-const TEMPO := 1.35
+const TEMPO := 1.55
 
 
 func _set_busy(value: bool) -> void:

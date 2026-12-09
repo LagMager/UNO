@@ -1416,14 +1416,14 @@ func _devil_play(card: Card) -> void:
 	# the hand comes up out of the clip to beside the fan (the trunk turns with it)...
 	_arm_fn = func() -> Array: return [near, upright]
 	var t := create_tween()
-	t.tween_property(_arm, "weight", 1.0, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	t.tween_property(_arm, "weight", 1.0, 0.2).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await t.finished
 	# ...and slows into the pinch
-	await _arm_path([[near, upright], [at_fan, upright]], 0.2, "out")
+	await _arm_path([[near, upright], [at_fan, upright]], 0.12, "out")
 	set_hand_count(_hand_count - 1)
 	_take_card(top, CardViewScript.face_for(card), false, 0.08)
 	create_tween().tween_property(_arm, "grip", 0.55, 0.12)
-	await get_tree().create_timer(0.06).timeout
+	await get_tree().create_timer(0.03).timeout
 	# out of the fan, down and away from it; the forearm rolls the palm down on the way and the
 	# card settles along his fingers (held to be dealt, face down)
 	var deal := _hand_turn(Vector3(-0.3, -0.22, 0.93), Vector3(0.05, -1.0, -0.2))
@@ -1433,17 +1433,16 @@ func _devil_play(card: Card) -> void:
 	_arm.pole = ELBOW_OUT          # (the elbow out to the side: the forearm can lie level to deal)
 	# (9/12: laid flat along his hand it read as floating, then as "on his palm": it stays
 	# pinched between the thumb and the index, standing out of his fingers, until the flick)
-	await _arm_path([[at_fan, upright], [lift, mid_turn], [low, deal]], 0.5, "in_out",
+	await _arm_path([[at_fan, upright], [lift, mid_turn], [low, deal]], 0.3, "in_out",
 		{1: func() -> void: devil_look = LOOK_YOU})
 	_grin_to(1.3, 0.9)
 	# a beat: he looks at you over it (the hand is never frozen: a hair of sway)
-	_arm_fn = func() -> Array: return [low + Vector3(sin(_time * 2.3) * 0.003, sin(_time * 1.7) * 0.002, 0.0), deal]
-	await get_tree().create_timer(0.22).timeout
+	# (9/12: "que me tire las cartas de una": no beat holding it up, straight into the throw)
 	# the wind-up: drawn back toward him, the wrist cocked up a little (extension), slowing to a stop
 	var cock := _hand_turn(Vector3(-0.3, 0.12, 0.95), Vector3(0.05, -0.97, 0.12))
 	var back := low + Vector3(0.02, 0.03, -0.07)
 	devil_look = PILE
-	await _arm_path([[low, deal], [back, cock]], 0.24, "in_out")
+	await _arm_path([[low, deal], [back, cock]], 0.14, "in_out")
 	# ...then the flick: the arm swings out over the pile, speeding up, the wrist snapping down
 	# (flexion) as it lets go, and it carries on past
 	var snap := _hand_turn(Vector3(-0.3, -0.5, 0.81), Vector3(0.05, -0.85, -0.5))
@@ -1463,15 +1462,24 @@ func _devil_play(card: Card) -> void:
 		create_tween().tween_property(_arm, "grip", 0.05, 0.14)
 		await _fly_to_pile(node, card, start, vel * 1.3, 0.24, turn, true)
 		thrown["done"] = true
-	await _arm_path([[back, cock], [release, deal], [past, snap]], 0.3, "in", {1: let_go})
+	await _arm_path([[back, cock], [release, deal], [past, snap]], 0.2, "in", {1: let_go})
 	# follow-through: the hand drifts on and slows, the wrist easing back to neutral; he looks at you
 	var rest := past + Vector3(-0.02, -0.025, 0.03)
 	devil_look = LOOK_YOU
 	_arm_path([[past, snap], [rest, deal]], 0.34, "out")
 	while not thrown["done"]:
 		await get_tree().process_frame
-	t = create_tween()
-	t.tween_property(_arm, "weight", 0.0, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# the card is down: the game goes on while his arm drifts back (it is still his: _arm_busy)
+	_devil_play_relax()
+
+
+var _arm_relaxing := false     # his arm only drifting back after a throw: nobody waits for that
+
+
+func _devil_play_relax() -> void:
+	_arm_relaxing = true
+	var t := create_tween()
+	t.tween_property(_arm, "weight", 0.0, 0.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await t.finished
 	_held_flat = 0.0
 	_held_turn = 0.0
@@ -1479,6 +1487,7 @@ func _devil_play(card: Card) -> void:
 	devil_look = Vector3.INF
 	_arm.grip = 0.0
 	_arm.pole = ELBOW_OUT
+	_arm_relaxing = false
 	_arm_busy = false
 
 
@@ -2326,7 +2335,7 @@ func rival_defeat() -> void:
 func rival_settle() -> void:
 	# (leaning over you after the shot he is held there on purpose: that counts as settled)
 	# (his finger wagging at you while you lie there keeps his arm busy for good: not a wait)
-	while (_current != "idle" and not _leaning_over) or _gun_busy or (_arm_busy and not _leaning_over):
+	while (_current != "idle" and not _leaning_over) or _gun_busy or (_arm_busy and not _leaning_over and not _arm_relaxing):
 		await get_tree().process_frame
 
 
