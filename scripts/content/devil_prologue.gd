@@ -29,7 +29,7 @@ const PLAYER := "TÚ"
 const INTRO: Array[Dictionary] = [
 	{"who": "", "text": "La cantina se vacía y el piano se calla.", "cue": "dark"},
 	{"who": "", "text": "Al fondo, bajo una lámpara, hay una mesa que antes no estaba.", "cue": "lamp"},
-	{"who": "", "text": "Y alguien sentado en ella.", "cue": "appear"},
+	{"who": "", "text": "En la silla del fondo, un hombre de blanco.", "cue": "appear"},
 	{"who": DEVIL, "text": "Siéntate, forastero, juguemos una mano.", "cue": "close"},
 	{"who": PLAYER, "text": "No tengo nada que apostar.", "cue": "sit"},
 	{"who": DEVIL, "text": "Esa torre son 666 almas, todas ganadas en esta mesa.", "cue": "tower"},

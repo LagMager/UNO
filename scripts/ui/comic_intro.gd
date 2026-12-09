@@ -21,7 +21,7 @@ const FELL := preload("res://assets/fonts/IMFellEnglish-Italic.ttf")
 const TYPE := preload("res://assets/fonts/SpecialElite-Regular.ttf")   # (no longer used for captions)
 ## The captions in old book print (IM Fell English), a little open, in brown ink, like the menu's
 ## lettering: the typewriter face read heavy, flat and cartoonish on the paintings
-const PRINT := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")   # (9/12: upright, as rusty tin letters: caption_ink.gdshader)
+const PRINT := preload("res://assets/fonts/IMFellEnglish-Regular.ttf")   # (9/12: upright, cut low-poly letters: caption_ink.gdshader)
 const CAPTION_INK := Color(0.93, 0.87, 0.74)
 static var _print_var: FontVariation
 
@@ -32,6 +32,7 @@ static func _print_font() -> FontVariation:
 		_print_var.base_font = PRINT
 		_print_var.spacing_glyph = 1
 		_print_var.spacing_space = 2
+		_print_var.variation_embolden = 0.7      # (thick enough to carry its bevel: caption_ink)
 	return _print_var
 const CAPTION_SIZE := 31
 const PAPER := Color(0.055, 0.045, 0.04)
@@ -39,10 +40,10 @@ const BONE := Color(0.92, 0.85, 0.7)
 const INK := Color(0.07, 0.05, 0.04)
 ## [rect on the page (fractions of the page), caption, where the push goes (picture uv)]
 const PANELS := [
-	[Rect2(0.04, 0.04, 0.45, 0.43), "Otro pueblo polvoriento. Otra cantina. Al forastero ya no le quedaba nada.", Vector2(0.35, 0.5)],
-	[Rect2(0.51, 0.04, 0.45, 0.43), "Entró a probar suerte una última vez.", Vector2(0.5, 0.45)],
-	[Rect2(0.04, 0.5, 0.45, 0.43), "Adentro no había nadie. Bueno... casi nadie.", Vector2(0.72, 0.42)],
-	[Rect2(0.51, 0.5, 0.45, 0.43), "Y alguien ya lo estaba esperando.", Vector2(0.68, 0.3)],
+	[Rect2(0.04, 0.04, 0.45, 0.43), "Llegó al pueblo al caer la tarde, sin un peso encima.", Vector2(0.35, 0.5)],
+	[Rect2(0.51, 0.04, 0.45, 0.43), "La cantina era lo único abierto.", Vector2(0.5, 0.45)],
+	[Rect2(0.04, 0.5, 0.45, 0.43), "Adentro, una sola mesa ocupada.", Vector2(0.72, 0.42)],
+	[Rect2(0.51, 0.5, 0.45, 0.43), "Barajaba sin mirar las cartas.", Vector2(0.68, 0.3)],
 ]
 ## (no auto-advance: each panel waits for the reader; after NUDGE_AFTER seconds on one, a small
 ## tag tells how to go on)
@@ -119,10 +120,10 @@ func _ready() -> void:
 		cap.add_theme_font_size_override("font_size", CAPTION_SIZE)
 		cap.add_theme_color_override("font_color", CAPTION_INK)
 		cap.add_theme_color_override("font_shadow_color", Color(0.1, 0.05, 0.03, 1.0))   # (the letters' rusted side)
-		cap.add_theme_constant_override("shadow_offset_x", 4)
-		cap.add_theme_constant_override("shadow_offset_y", 6)
-		cap.add_theme_constant_override("shadow_outline_size", 3)
-		var ink := ShaderMaterial.new()          # dirty, worn paint (caption_ink.gdshader)
+		cap.add_theme_constant_override("shadow_offset_x", 3)
+		cap.add_theme_constant_override("shadow_offset_y", 4)
+		cap.add_theme_constant_override("shadow_outline_size", 1)
+		var ink := ShaderMaterial.new()          # cut low-poly letters, flat tones (caption_ink.gdshader)
 		ink.shader = preload("res://resources/shaders/caption_ink.gdshader")
 		cap.material = ink
 		cap.text = panels[i][1]
@@ -228,8 +229,9 @@ func _layout() -> void:
 		_panels[i].size = r.size * s
 		_pics[i].size = _panels[i].size
 		# the caption wraps inside the panel (at most 85 % of its width)
-		var text_w := TYPE.get_string_size(_captions[i].text, HORIZONTAL_ALIGNMENT_LEFT, -1, CAPTION_SIZE).x + 4.0
+		var text_w := _print_font().get_string_size(_captions[i].text, HORIZONTAL_ALIGNMENT_LEFT, -1, CAPTION_SIZE).x + 8.0
 		_captions[i].custom_minimum_size.x = minf(text_w, _panels[i].size.x * 0.85)
+		(_captions[i].get_parent() as Control).reset_size()     # (a second line: the box grows to it)
 
 
 func _next() -> void:

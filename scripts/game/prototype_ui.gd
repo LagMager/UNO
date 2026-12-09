@@ -122,7 +122,7 @@ func _ready() -> void:
 		SaveGameScript.clear()
 		# the comic first (the Forastero comes to the Cantina), then the bet at the table
 		main_menu.visible = false
-		comic.devil_panel = 3          # "Y alguien ya lo estaba esperando": he is there
+		comic.devil_panel = 3          # "Barajaba sin mirar las cartas": he is there
 		await comic.play()
 		start_prologue())
 	main_menu.continue_requested.connect(continue_run)
@@ -950,9 +950,9 @@ func _on_interaction_finished(pending_encounter: EncounterDataScript) -> void:
 ## The page of the comic when he wins (assets/comic/defeat/, drawn in Gemini; prompts in
 ## Idea videojuego/modelos_tripo/zonas/menu_umbral/prompts.md, section 10).
 const DEFEAT_PANELS := [
-	[Rect2(0.04, 0.04, 0.56, 0.44), "La última bala nunca fue tuya.", Vector2(0.62, 0.4)],
-	[Rect2(0.62, 0.04, 0.34, 0.44), "Algo tibio se desprende de tu pecho. Él lo guarda como quien guarda una moneda.", Vector2(0.5, 0.55)],
-	[Rect2(0.04, 0.52, 0.92, 0.44), "Y el piso de la cantina se abre como una boca.", Vector2(0.5, 0.6)],
+	[Rect2(0.04, 0.04, 0.56, 0.44), "Él no espera a que pagues.", Vector2(0.62, 0.4)],
+	[Rect2(0.62, 0.04, 0.34, 0.44), "Se cobra lo apostado.", Vector2(0.5, 0.55)],
+	[Rect2(0.04, 0.52, 0.92, 0.44), "Después, el piso se abre bajo la mesa.", Vector2(0.5, 0.6)],
 ]
 
 
