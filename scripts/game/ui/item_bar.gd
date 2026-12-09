@@ -44,7 +44,7 @@ func _tex(id: String, state: String) -> Texture2D:
 
 ## Show an object being used (see _ann).
 func announce(id: String, item_name: String, line: String) -> void:
-	var slot := 0
+	var slot := -1
 	for i: int in range(slots.size()):
 		if str(slots[i]["id"]) == id:
 			slot = i
@@ -110,6 +110,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	if _shown <= 0.01 or slots.is_empty():
+		_draw_announce(_u())          # (a Golpe total shows even with no objects)
 		return
 	var u := _u()
 	var a := _shown
@@ -175,7 +176,7 @@ func _draw_announce(u: float) -> void:
 		return
 	var t: float = _ann["t"]
 	var id: String = _ann["id"]
-	var from := slot_rect(int(_ann["slot"])).get_center()
+	var from := slot_rect(int(_ann["slot"])).get_center() if int(_ann["slot"]) >= 0 else Vector2(size.x * 0.5, size.y * 0.85)
 	var mid := Vector2(size.x * 0.5, size.y * 0.42)
 	var go := clampf(t / 0.28, 0.0, 1.0)
 	var back := clampf((t - (ANN_TIME - 0.38)) / 0.38, 0.0, 1.0)
@@ -204,7 +205,7 @@ func _draw_announce(u: float) -> void:
 	var s := 64.0 * u * scale
 	draw_circle(pos, s * 1.15, Color(0.08, 0.05, 0.04, 0.85 * maxf(hold, 1.0 - back)))
 	draw_arc(pos, s * 1.15, 0.0, TAU, 40, Color(GOLD, maxf(hold, 0.3)), 3.0 * u)
-	_icon(id, pos, s, false, 1.0, "armed" if id == "espejo" else "ready")
+	_icon("bala" if id == "golpe" else id, pos, s, false, 1.0, "armed" if id == "espejo" else "ready")
 	# its name and what it did, under it
 	var name_fs := int(40 * u)
 	var line_fs := int(24 * u)

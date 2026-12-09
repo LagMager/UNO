@@ -822,11 +822,10 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 		if not fresh_hand.is_empty():
 			# your last card: the all-out hit, then a new hand dealt off the deck
 			soul.log_line("¡Te vacías la mano! Golpe total", "good")
-			_caption_show("¡Golpe total!")
-			duel.rival_hurt()
-			await _wait(0.6)
+			await _your_shot(1.3, false)
 			if run != _run: return
-			await _pot_to(true, encounter.player_allout_pot)
+			item_bar.announce("golpe", "¡Golpe total!", "Te vaciaste la mano: -%d almas" % ALL_OUT_HIT)
+			await _pot_to(true, encounter.player_allout_pot, true)
 			if run != _run: return
 			if eats:
 				await _soul_back(ALL_OUT_HIT, healed_left)
@@ -1485,11 +1484,12 @@ func _soul_back(amount: int, back: int) -> void:
 
 
 ## Somebody made the other eat: the pot goes to them (yours: it flies onto your stacks).
-func _pot_to(yours: bool, amount: int) -> void:
+func _pot_to(yours: bool, amount: int, quiet := false) -> void:
 	if amount <= 0 or duel.pot_count() <= 0:
 		return
 	if yours:
-		_caption_show("¡El bote es tuyo!")
+		if not quiet:          # (the Golpe total's banner is up: one thing said at a time)
+			_caption_show("¡El bote es tuyo!")
 		soul.log_line("Te llevas el bote: %d fichas" % amount, "good")
 		_popup("+%d" % amount, duel.chips_screen_pos())
 	else:
@@ -1643,21 +1643,11 @@ func play_bullet(encounter: RefCounted) -> void:
 	var run := _run
 	_set_busy(true)
 	_pending = encounter
-	item_used.emit("bala")
 	soul.log_line("Bala de plata: roba %d" % encounter.bullet_drawn.size(), "good")
-	set_hand_pose(1, "gun", 1.5)
-	_reach(1, duel.head_screen_pos().lerp(_hand_center(), 0.55), 0.25)
-	await _wait(0.4)
+	await _your_shot(1.6, true)
 	if run != _run: return
-	duel._sfx(duel.GUNSHOT, -3.0, 1.15)
-	duel.impact(1.5, Vector3(0, 0, -1))
-	duel.shake(1.2)
-	_gold_flash()
-	_nudge(1, Vector2(10, 40), 0.35)          # the kick
+	item_used.emit("bala")
 	_react("ate")
-	await _wait(0.3)
-	if run != _run: return
-	_release_smooth(1, 0.5)
 	var n: int = encounter.bullet_drawn.size()
 	if n > 0:
 		_he_ate += n
@@ -1668,6 +1658,83 @@ func play_bullet(encounter: RefCounted) -> void:
 	if encounter.result == "Victory":
 		duel.rival_defeat()
 	_finish(run)
+
+
+## You shoot him (the silver bullet, your Golpe total): the revolver comes up as the camera
+## pushes into his face and time drags while you aim (the hammer clicks back), then the shot:
+## a white flash, a hit-stop, a streak from the muzzle to his face, the kick in your hand, him
+## reeling. `silver`: the streak and the flash run white-gold.
+func _your_shot(power: float, silver: bool) -> void:
+	var run := _run
+	set_hand_pose(1, "gun", 2.2)
+	set_hand_pose(-1, "open", 2.2)
+	var aim := duel.head_screen_pos().lerp(_hand_center(), 0.62)
+	_reach(1, aim, 0.22)
+	_nudge(-1, Vector2(30, -40), 0.5)            # the other hand braces
+	duel.focus_menace(1.1)
+	duel._sfx(duel.HAMMER, -2.0, 0.85)
+	# the aim: time drags
+	Engine.time_scale = duel.base_time_scale * 0.45
+	await get_tree().create_timer(0.55 * Engine.time_scale).timeout
+	if run != _run:
+		Engine.time_scale = duel.base_time_scale
+		return
+	Engine.time_scale = duel.base_time_scale
+	# BANG
+	duel._sfx(duel.GUNSHOT, 0.0, 1.0 if not silver else 1.12)
+	duel.impact(1.8 * power, Vector3(0, 0, -1))
+	duel.hitstop(0.16 + 0.05 * power)
+	duel.shake(1.4 * power)
+	duel.punch(4.0 * power)
+	duel._lamp_kick = 1.0
+	duel.rival_hurt(1.6 * power)
+	var tip := _hand_at(1) + Vector2(-70, -150)
+	_tracer(tip, duel.head_screen_pos(), Color(1.0, 0.95, 0.75) if silver else Color(1.0, 0.7, 0.35))
+	var f := create_tween()
+	f.tween_property(_flash, "color", Color(1, 0.97, 0.88, 0.75), 0.02)
+	f.tween_property(_flash, "color", Color(1, 0.8, 0.5, 0.0), 0.35)
+	f.tween_callback(func() -> void: _flash.color = Color(1, 0.35, 0.2, 0))
+	_nudge(1, Vector2(26, 70), 0.4)              # the kick
+	_popup("¡BANG!", duel.head_screen_pos() + Vector2(90, -40))
+	await _wait(0.55)
+	if run != _run: return
+	_release_smooth(1, 0.5)
+	_release_smooth(-1, 0.5)
+
+
+## A streak of light from the muzzle to where it hit, gone in a blink (and a burst there).
+func _tracer(from: Vector2, to: Vector2, col: Color) -> void:
+	var line := Line2D.new()
+	line.points = PackedVector2Array([from, to])
+	line.width = 9.0
+	line.default_color = col
+	line.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	line.end_cap_mode = Line2D.LINE_CAP_ROUND
+	var grad := Gradient.new()
+	grad.set_color(0, Color(col, 0.0))
+	grad.set_color(1, col)
+	line.gradient = grad
+	add_child(line)
+	var burst := Line2D.new()
+	for k: int in range(10):
+		var ang := TAU * k / 10.0
+		burst.add_point(to)
+		burst.add_point(to + Vector2.from_angle(ang) * (60.0 if k % 2 == 0 else 34.0))
+	burst.width = 4.0
+	burst.default_color = col
+	add_child(burst)
+	var t := create_tween().set_parallel()
+	t.tween_property(line, "width", 0.0, 0.18)
+	t.tween_property(line, "modulate:a", 0.0, 0.2)
+	t.tween_property(burst, "scale", Vector2(1.8, 1.8), 0.25)
+	t.tween_property(burst, "modulate:a", 0.0, 0.25)
+	burst.position = to
+	burst.points = burst.points.duplicate()
+	for k: int in range(burst.get_point_count()):
+		burst.set_point_position(k, burst.get_point_position(k) - to)
+	t.chain().tween_callback(func() -> void:
+		line.queue_free()
+		burst.queue_free())
 
 
 ## Your mirror goes up (armed, waiting for his next +N): a glint, a word.
