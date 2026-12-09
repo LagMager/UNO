@@ -58,6 +58,7 @@ const PROFILES := {
 		"hurt_by_eating": true,   # a card you throw does not hurt him: only the cards he eats (+2/+4) and your Golpe total
 		"soul_back": true,        # every chip you take off his tower comes back to you (heals, up to what he lent you)
 		"starve_wilds_after": 6,  # from this round on no Wild comes to your hand (the prologue is there to be lost)
+		"rush_after": 9,          # from this round on he pulls a +4 out of nowhere every round (it never drags on)
 		"pot_bets": true,         # every card thrown is a chip in the pot; who makes the other eat takes it
 	},
 }
