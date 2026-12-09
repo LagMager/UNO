@@ -379,8 +379,15 @@ func _on_stressed(who: String, kind: String) -> void:
 ## Where a speaker is on screen, for their speech bubble: the Devil's head at the table, the
 ## player down at the bottom (his seat is the camera); anyone else: nowhere (a plain box).
 func _speaker_anchor(who: String) -> Vector2:
-	if who == DevilPrologue.DEVIL and table_stage != null and table_stage.duel != null:
-		return table_stage.duel.head_bubble_pos()
+	if who == DevilPrologue.DEVIL:
+		var head := Vector2.INF
+		if table_stage != null and table_stage.duel != null:
+			head = table_stage.duel.head_bubble_pos()
+		# (9/12: while he is still appearing, or the camera can't see his head, his line fell back
+		# to the old box: it is always a bubble, up where he sits, until his head is found)
+		if head == Vector2.INF:
+			return Vector2(dialogue.size.x * 0.5, dialogue.size.y * 0.16)
+		return head
 	if who == DevilPrologue.PLAYER:
 		return Vector2(dialogue.size.x * 0.5, dialogue.size.y * 0.97)
 	return Vector2.INF
