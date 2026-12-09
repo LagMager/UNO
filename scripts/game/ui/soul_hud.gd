@@ -218,7 +218,7 @@ func _draw_soul() -> void:
 	var chalk_dim := Color(0.88, 0.8, 0.64, 0.7)
 	var red := Color(0.85, 0.2, 0.08)
 	var low := _you <= 5
-	var x0 := board.position.x + 18.0 * u
+	var x0 := board.position.x + 30.0 * u
 	# 1) your soul: what it is, and how much is left, big (9/12: "no deja claro mi vida")
 	var y1 := board.position.y + board.size.y * 0.24
 	_chalk_text(Vector2(x0, y1), "TU ALMA", int(17 * u), chalk_dim if _turn < 0.5 else chalk)
@@ -255,12 +255,12 @@ func _draw_soul() -> void:
 			draw_arc(c, r * 0.9, 0.0, TAU, 12, Color(chalk_dim, 0.4), maxf(1.2 * u, 1.0))
 	# 2) his line, small: the arrow says whose turn it is
 	var y2 := board.position.y + board.size.y * 0.64
-	_chalk_text(Vector2(x0 + 22.0 * u, y2), _him_name, int(20 * u), chalk_dim)
+	_chalk_text(Vector2(x0, y2), _him_name, int(20 * u), chalk_dim)
 	var hs := str(_him)
 	var hw := HAND.get_string_size(hs, HORIZONTAL_ALIGNMENT_LEFT, -1, int(20 * u)).x
 	_chalk_text(Vector2(board.end.x - 18.0 * u - hw, y2), hs, int(20 * u), chalk_dim)
-	var ay: float = lerpf(y2, y1 + 18.0 * u, _turn) - 6.0 * u
-	var ax := board.position.x + 4.0 * u + sin(_time * 4.0) * 2.0 * u
+	var ay: float = lerpf(y2, y1, _turn) - 6.0 * u
+	var ax := board.position.x + 8.0 * u + sin(_time * 4.0) * 2.0 * u
 	var w := maxf(2.5 * u, 1.5)
 	draw_line(Vector2(ax, ay), Vector2(ax + 14.0 * u, ay), chalk, w)
 	draw_line(Vector2(ax + 14.0 * u, ay), Vector2(ax + 9.0 * u, ay - 4.0 * u), chalk, w)
