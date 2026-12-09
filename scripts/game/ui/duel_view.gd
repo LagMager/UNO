@@ -6244,11 +6244,13 @@ const FUSE_SEGS := 96
 const FUSE_DEPTH := 0.42
 ## The burnt stretch left behind the flame (share of the fuse): ember, then ash, then gone.
 const FUSE_ASH := 0.06
-## (9/12: "más composición... que se vaya quemando en espiral, siguiendo la mecha") the cord
-## comes in from the right in a lazy wave and ends curled in a spiral: the last seconds the
-## flame runs round and round into its middle.
-const FUSE_SPIRAL := 0.42          # share of the fuse in the coil
-const FUSE_TURNS := 2.1
+## (9/12: "no era 100% recta sino que tenía como profundidad e iba curvándose... y el fuego lo
+## seguía") the cord lies on a surface going away from you: from near on the right it snakes
+## back into the distance and comes forward again, so the far bends sit higher and thinner. The
+## flame runs along it, bend by bend.
+## Its bends (u = 0 where it starts, on the right .. 1 its end): across (X) and into the
+## distance (Z), in units of its width on screen.
+const FUSE_RECEDE := Vector2(0.9, 0.35)   # the surface going away: forward, up (camera's)
 
 
 func _build_fuse() -> void:
@@ -6348,29 +6350,27 @@ func _fuse_layers(n: Node) -> void:
 		_fuse_layers(c)
 
 
-## A point of the fuse's line on screen (0..1 along it), out in the scene in front of the camera.
+## A point of the fuse (t: 0 its far end .. 1 where it starts), out in the scene in front of the
+## camera: laid on a surface going away, so it has depth. extra: pushed further back (its ink);
+## nudge: moved on screen, in pixels (its shadow).
 func _fuse_point(t: float, drop: float, extra := 0.0, nudge := Vector2.ZERO) -> Vector3:
 	var vs := camera.get_viewport().get_visible_rect().size
-	var p := _fuse_screen(t, vs)
-	p.y += drop * 0.12
-	return camera.project_position(Vector2(vs.x * p.x, vs.y * p.y) + nudge, FUSE_DEPTH + extra)
-
-
-## The fuse's line on screen (fractions of the screen), t = 0 its curled end .. 1 where it starts.
-func _fuse_screen(t: float, vs: Vector2) -> Vector2:
-	var ah := vs.y / vs.x                     # (a circle on screen: x in units of the height)
-	var radius := 0.034
-	var join := Vector2(0.43, 0.972)          # where the wave meets the coil
-	if t >= FUSE_SPIRAL:
-		var s := (t - FUSE_SPIRAL) / (1.0 - FUSE_SPIRAL)
-		var x := lerpf(join.x, 0.72, s)
-		var y := join.y + sin(s * PI) * 0.012 * sin(s * 9.0 + 0.6) - s * 0.006
-		return Vector2(x, y)
-	var s2 := t / FUSE_SPIRAL                 # 1 at the outside of the coil .. 0 at its middle
-	var c := join - Vector2(radius * ah, 0.0)
-	var ang := (1.0 - s2) * FUSE_TURNS * TAU
-	var r := radius * pow(s2, 0.8)
-	return c + Vector2(cos(ang) * r * ah, -sin(ang) * r)
+	var a := camera.project_position(Vector2(vs.x * 0.66, vs.y * 0.988), FUSE_DEPTH)
+	var b := camera.project_position(Vector2(vs.x * 0.34, vs.y * 0.988), FUSE_DEPTH)
+	var w := a.distance_to(b)
+	var bs := camera.global_transform.basis
+	var fwd := -bs.z
+	var recede := (fwd * FUSE_RECEDE.x + bs.y * FUSE_RECEDE.y).normalized()
+	var u := 1.0 - t
+	# across: right to left under your cards; away: a gentle bend back and forward again
+	# (9/12: "se curva mucho, tiene que quedar bien debajo de mis cartas")
+	var x := 0.5 - u + 0.03 * sin(u * TAU * 1.5 + 0.3)
+	var z := 0.14 * (0.5 - 0.5 * cos(u * TAU * 1.25)) + 0.02 * sin(u * TAU * 3.0)
+	var p := (a + b) * 0.5 + bs.x * w * x + recede * w * maxf(z, 0.0) - bs.y * w * 0.45 * drop
+	if extra == 0.0 and nudge == Vector2.ZERO:
+		return p
+	var d := (p - camera.global_position).dot(fwd)
+	return camera.project_position(camera.unproject_position(p) + nudge, d + extra)
 
 
 func _update_fuse(delta: float) -> void:
