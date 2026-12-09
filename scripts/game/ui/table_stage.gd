@@ -68,6 +68,16 @@ var _deck_hover := false
 ## Set by the main UI: what a click on the deck does (draw a card and pass).
 var draw_action: Callable = Callable()
 var can_draw: Callable = Callable()
+## Set by the main UI: the index of the card under the mouse in your fan (-1: none).
+var hovered_card: Callable = Callable()
+## What he is about to do (under him) and what the card under your mouse would do (over your
+## hand): every choice shows its price before you make it. And your streak, over your chips.
+var _intent_label: Label
+var _preview_label: Label
+var _streak_label: Label
+var _streak_shown := 0
+var _streak_pop := 0.0
+var _preview_key := ""
 
 
 const SoulHudScript := preload("res://scripts/game/ui/soul_hud.gd")
@@ -165,6 +175,10 @@ func _ready() -> void:
 	_chip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_chip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_chip_label)
+	_intent_label = _note_label(19, Color("#ff8a5c"))
+	_preview_label = _note_label(20, Color("#f1e3c2"))
+	_streak_label = _note_label(26, Color("#ffc46a"))
+	_streak_label.add_theme_font_override("font", RYE)
 	_charge_label = Label.new()
 	_charge_label.add_theme_font_override("font", FELL)
 	_charge_label.add_theme_font_size_override("font_size", 17)
@@ -249,6 +263,7 @@ func _process(delta: float) -> void:
 	_fists.queue_redraw()
 	_fists_front.queue_redraw()
 	_update_chip_label(delta)
+	_update_notes(delta)
 	_update_deck_hover()
 	_ind_pop = move_toward(_ind_pop, 0.0, delta * 3.0)
 	_indicator.queue_redraw()
@@ -748,14 +763,18 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			_caption_show("¡Roba %d!" % n)
 			duel.impact(1.2, Vector3(0, -1, 0))
 			enemy_penalty_drawn = (penalties[player_card.get_instance_id()]["drawn"] as Array).size()
+			var bonus: int = int(penalties[player_card.get_instance_id()].get("bonus", 0))
 			if enemy_penalty_drawn > 0:
 				await _rival_draws(enemy_penalty_drawn)
 				if run != _run: return
 				await _pot_to(true, int(penalties[player_card.get_instance_id()].get("pot", 0)))
+				if bonus > 0 and run == _run:
+					_caption_show("¡Racha! +%d" % bonus)
 				if eats and run == _run:
-					var back := mini(healed_left, enemy_penalty_drawn)
+					var hurt := enemy_penalty_drawn + bonus
+					var back := mini(healed_left, hurt)
 					healed_left -= back
-					await _soul_back(enemy_penalty_drawn, back)
+					await _soul_back(hurt, back)
 			if run != _run: return
 		if not fresh_hand.is_empty():
 			# your last card: the all-out hit, then a new hand dealt off the deck
@@ -791,7 +810,7 @@ func play_round(before: Dictionary, encounter: RefCounted, player_card: Card, fr
 			_nudge(-1, Vector2(-2, 6), 0.35)
 		# robbing ends your turn: said plainly before he moves
 		_caption_show("Pasas el turno")
-		await _wait(0.9)
+		await _wait(0.5)
 	if run != _run: return
 
 	if encounter.result == "Victory":
@@ -1052,7 +1071,7 @@ func end_round_unplayed() -> void:
 
 
 ## The replay of a round runs this much quicker than life (the user: "más frenético").
-const TEMPO := 1.1
+const TEMPO := 1.35
 
 
 func _set_busy(value: bool) -> void:
@@ -1366,6 +1385,67 @@ func _pot_to(yours: bool, amount: int) -> void:
 
 func _rival_soul_hit(amount: int) -> void:
 	duel.tower_hit(amount)
+
+
+func _note_label(font_size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.add_theme_font_override("font", FELL)
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", col)
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_constant_override("outline_size", 9)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.modulate.a = 0.0
+	add_child(l)
+	return l
+
+
+## The notes: his intent, the price of the card under your mouse, your streak. Only on your turn
+## with nothing being replayed (they fade in and out, never pop).
+func _update_notes(delta: float) -> void:
+	var live: bool = _enc != null and _enc.phase == Encounter.PHASE_PLAYER and not _animating and not _dealing 		and _arms.visible and _uno_state == "" and duel.rival_kind != ""
+	var intent: Array[String] = []
+	var preview: Array[String] = []
+	if live:
+		intent = _enc.rival_intent()
+		var i: int = int(hovered_card.call()) if hovered_card.is_valid() else -1
+		if i >= 0 and i < _enc.player_hand.size():
+			preview = _enc.preview_play(_enc.player_hand[i])
+		elif _deck_hover:
+			preview = _enc.preview_draw()
+	_intent_label.text = "
+".join(intent)
+	var key := "
+".join(preview)
+	if key != _preview_key:
+		_preview_key = key
+		if key != "":
+			_preview_label.text = key
+			_preview_label.scale = Vector2.ONE * 1.08
+	_intent_label.modulate.a = move_toward(_intent_label.modulate.a, 1.0 if not intent.is_empty() else 0.0, delta * 5.0)
+	_preview_label.modulate.a = move_toward(_preview_label.modulate.a, 1.0 if key != "" else 0.0, delta * 8.0)
+	_preview_label.scale = _preview_label.scale.lerp(Vector2.ONE, 1.0 - exp(-delta * 14.0))
+	_intent_label.reset_size()
+	_intent_label.position = Vector2(size.x * 0.5 - _intent_label.size.x * 0.5, size.y * 0.06 + sin(_time * 2.0) * 2.0)
+	_preview_label.reset_size()
+	_preview_label.pivot_offset = _preview_label.size * 0.5
+	_preview_label.position = Vector2(size.x * 0.5 - _preview_label.size.x * 0.5, size.y * 0.56 - _preview_label.size.y)
+	# the streak: it pops each time it grows, and drops away when you draw
+	var st: int = _enc.streak if _enc != null else 0
+	if st != _streak_shown and not _animating:
+		if st > _streak_shown:
+			_streak_pop = 1.0
+		_streak_shown = st
+	_streak_pop = move_toward(_streak_pop, 0.0, delta * 3.0)
+	_streak_label.text = "Racha x%d" % _streak_shown
+	_streak_label.reset_size()
+	_streak_label.pivot_offset = _streak_label.size * 0.5
+	_streak_label.scale = Vector2.ONE * (1.0 + 0.45 * _streak_pop)
+	_streak_label.rotation = sin(_streak_pop * 9.0) * 0.08 * _streak_pop
+	var chips := duel.chips_screen_pos()
+	_streak_label.position = chips + Vector2(-_streak_label.size.x * 0.5, 34.0)
+	_streak_label.modulate.a = move_toward(_streak_label.modulate.a, 1.0 if _streak_shown >= 2 and _arms.visible and not _defeated else 0.0, delta * 4.0)
 
 
 func _update_chip_label(delta: float) -> void:

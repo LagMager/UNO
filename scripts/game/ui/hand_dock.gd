@@ -111,6 +111,11 @@ func _apply_lock() -> void:
 			child.disabled = true
 
 
+## The card under the mouse (-1: none), for the table to show what it would do.
+func hovered_index() -> int:
+	return _hovered
+
+
 func update_hand_width() -> void:
 	if hand_holder and hand_scroll:
 		hand_holder.custom_minimum_size.x = hand_scroll.size.x

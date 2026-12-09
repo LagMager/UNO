@@ -157,6 +157,7 @@ func _ready() -> void:
 	enemy_stage.modulate.a = 0.0
 	table_stage.hand_row = hand_dock.hand_row
 	table_stage.rest_xf = hand_dock.rest_xf
+	table_stage.hovered_card = hand_dock.hovered_index
 	# drawing is a click on the deck on the table (the button is gone)
 	table_stage.draw_action = hand_dock.request_draw
 	table_stage.cinematic = func() -> bool: return (dialogue != null and dialogue.is_cinematic()) or (onboarding != null and onboarding.is_open())

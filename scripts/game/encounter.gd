@@ -69,6 +69,10 @@ var player_pot_won := 0
 var bets_on: Dictionary = {}
 var player_allout_pot := 0
 var enemy_allout_pot := 0
+## Your streak (racha): rounds in a row you played a card instead of drawing. Every card he eats
+## from you costs him one more soul per step of it (capped): playing on and on keeps paying more.
+var streak := 0
+const STREAK_CAP := 5
 
 
 func _init() -> void:
@@ -112,6 +116,7 @@ func new_game(starting_player_health: int = STARTING_HEALTH) -> void:
 	player_healed = 0
 	pot_player = 0
 	pot_enemy = 0
+	streak = 0
 	_new_action()
 	enemy_health = enemy_profile()["health"]
 	completed_rounds = 0
@@ -177,9 +182,12 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 	player_hand.remove_at(index)
 	_play_to_discard(card, wild_color)
 	_bet("player", card)
+	streak += 1
 	var damage: int = card.get_damage()
 	if enemy_profile().get("hurt_by_eating", false):
 		damage = card.draw_penalty            # (only what he eats hurts him)
+	var bonus := streak_bonus() if card.draw_penalty > 0 else 0
+	damage += bonus
 	var wild_suffix: String = " (%s)" % Card.color_to_string(wild_color) if card.is_wild() else ""
 	_log("Jugaste %s%s. El rival recibe %d de daño." % [card_label(card), wild_suffix, damage])
 	_damage_enemy(damage)
@@ -189,7 +197,7 @@ func play_player_card(index: int, wild_color: Card.CardColor = Card.CardColor.WI
 		# (the damage is already in get_damage: he only draws)
 		var had := enemy_hand.size()
 		_draw_to(enemy_hand, card.draw_penalty)
-		powers_used.append({"power": "penalty", "card": card, "target": "enemy", "drawn": enemy_hand.slice(had), "damage": 0, "pot": _take_pot("player")})
+		powers_used.append({"power": "penalty", "card": card, "target": "enemy", "drawn": enemy_hand.slice(had), "damage": 0, "bonus": bonus, "pot": _take_pot("player")})
 		_log("El rival roba %d." % card.draw_penalty)
 
 	if card.skips_next_uno:
@@ -234,6 +242,7 @@ func draw_player_card() -> bool:
 	player_healed = 0
 	_new_action()
 	_turn_start_hand = player_hand.duplicate()
+	streak = 0
 	var had := player_hand.size()
 	if _draw_to(player_hand, 1) == 0:
 		_log("No queda carta para robar; se acaba tu turno.")
@@ -286,6 +295,8 @@ func _enemy_uno_action() -> void:
 		if playable_index < -1 or playable_index >= enemy_hand.size():
 			push_error("Enemy AI selected an invalid card index.")
 			return
+		if played == 0 and rushing() and has_power("conjure_wild") and not _tricked:
+			playable_index = -1      # (bored of the game: he pulls his +4 even with a card to play)
 		if playable_index == -1 and has_power("conjure_wild") and not _tricked:
 			# the Devil's conjured card is a +4: he can't play, so it costs you
 			var conjured := Card.new(Card.CardColor.WILD, Card.Kind.WILD_DRAW_FOUR if has_power("conjure_four") else Card.Kind.WILD)
@@ -559,6 +570,129 @@ func _take_pot(who: String) -> int:
 
 func pot_total() -> int:
 	return pot_player + pot_enemy
+
+
+## The prologue does not drag on forever: from round "rush_after" on he is done playing and
+## pulls a +4 out of nowhere every round (your chips run out in a few rounds).
+func rushing(round_number: int = -1) -> bool:
+	var after: int = enemy_profile().get("rush_after", -1)
+	if round_number < 0:
+		round_number = completed_rounds
+	return after >= 0 and round_number >= after
+
+
+## Rounds left before he starts rushing (-1: he never does).
+func rounds_to_rush() -> int:
+	var after: int = enemy_profile().get("rush_after", -1)
+	if after < 0:
+		return -1
+	return maxi(after - completed_rounds, 0)
+
+
+## What your streak adds to each card he eats now.
+func streak_bonus() -> int:
+	return clampi(streak - 1, 0, STREAK_CAP)
+
+
+## What one of his +N costs you.
+func penalty_cost(card: Card) -> int:
+	return card.draw_penalty + int(enemy_profile().get("penalty_bonus", 0))
+
+
+## The steal that falls on the coming round (his turn after yours), or null: the card of
+## `hand` he would take (never one you are about to play: pass it as `playing`).
+func steal_target(playing: Card = null) -> Card:
+	if not has_power("steal_card") or player_hand.size() < 2:
+		return null
+	var interval: int = enemy_profile().get("steal_interval", 2)
+	if not _steal_due and (completed_rounds + 1) % interval != 0:
+		return null
+	var best: Card = null
+	for card: Card in player_hand:
+		if card == playing:
+			continue
+		if best == null or _steal_value(card) > _steal_value(best):
+			best = card
+	return best
+
+
+## What he is about to do, said plainly before you choose (lines, most pressing first).
+func rival_intent() -> Array[String]:
+	var out: Array[String] = []
+	if phase != PHASE_PLAYER:
+		return out
+	if rushing(completed_rounds + 1) and has_power("conjure_wild"):
+		out.append("Se cansó de jugar: cada ronda saca un +4 de la nada")
+	elif rounds_to_rush() > 0 and rounds_to_rush() <= 3:
+		out.append("En %d %s se cansa de jugar" % [rounds_to_rush(), "ronda" if rounds_to_rush() == 1 else "rondas"])
+	var target := steal_target()
+	if target != null:
+		out.append("Esta ronda te roba tu %s" % card_label(target))
+	if enemy_hand.size() == 1:
+		out.append("Le queda una carta")
+	return out
+
+
+## What playing `card` now does, before you do it (empty if it can't be played): what you win,
+## what you risk, and how he can answer.
+func preview_play(card: Card) -> Array[String]:
+	var out: Array[String] = []
+	if phase != PHASE_PLAYER or card == null or not can_play(card):
+		return out
+	var profile := enemy_profile()
+	var next_streak := streak + 1
+	if card.draw_penalty > 0:
+		var bonus := clampi(next_streak - 1, 0, STREAK_CAP)
+		var hurt: int = (card.draw_penalty if profile.get("hurt_by_eating", false) else card.get_damage()) + bonus
+		var line := "Come %d: le quitas %d %s" % [card.draw_penalty, hurt, "alma" if hurt == 1 else "almas"]
+		if bonus > 0:
+			line += " (racha +%d)" % bonus
+		out.append(line)
+		if profile.get("pot_bets", false):
+			out.append("El bote es tuyo: %d fichas" % (pot_total() + 2))
+	elif profile.get("pot_bets", false):
+		out.append("Una ficha al bote (queda en %d)" % (pot_total() + 2))
+	if card.skips_next_uno:
+		out.append("Le quitas su turno")
+	if card.extra_actions > 0:
+		out.append("Juegas otra vez")
+	if player_hand.size() == 2:
+		out.append("Te queda una: ¡canta UNO!")
+	elif player_hand.size() == 1:
+		out.append("¡Golpe total!")
+	if steal_target() == card:
+		out.append("Se la salvas de su robo")
+	# his answer (nothing he does is a mystery at his own table: he only cheats)
+	if card.skips_next_uno or card.extra_actions > 0:
+		return out
+	if rushing(completed_rounds + 1) and has_power("conjure_wild"):
+		out.append("Responde con un +4 de la nada: -%d" % (4 + int(profile.get("penalty_bonus", 0))))
+		return out
+	if card.is_wild():
+		out.append("Tú eliges el color")
+		return out
+	var color := card.color
+	var answer := EnemyAI.choose_card(enemy_hand, func(c: Card) -> bool: return CardSystem.can_play_card(c, card, color), profile["prioritize_actions"])
+	if answer == -1:
+		if has_power("conjure_wild"):
+			var four := Card.new(Card.CardColor.WILD, Card.Kind.WILD_DRAW_FOUR if has_power("conjure_four") else Card.Kind.WILD)
+			out.append("No tiene respuesta: saca un %s de la nada%s" % [card_label(four), (": -%d" % penalty_cost(four)) if four.draw_penalty > 0 else ""])
+		else:
+			out.append("No tiene respuesta: roba")
+	elif enemy_hand[answer].draw_penalty > 0:
+		out.append("Te responde con un %s: -%d" % [card_label(enemy_hand[answer]), penalty_cost(enemy_hand[answer])])
+	return out
+
+
+## What drawing does now.
+func preview_draw() -> Array[String]:
+	var out: Array[String] = []
+	if phase != PHASE_PLAYER:
+		return out
+	out.append("Robas y pasas")
+	if streak > 1:
+		out.append("Pierdes tu racha de %d" % streak)
+	return out
 
 
 ## No Wild comes to your hand any more: the prologue has gone on long enough.
