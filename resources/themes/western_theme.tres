@@ -1,0 +1,134 @@
+[gd_resource type="Theme" format=3 uid="uid://j4affaa1pa2d"]
+
+[ext_resource type="FontFile" uid="uid://boadyixryeovg" path="res://assets/fonts/SpecialElite-Regular.ttf" id="1_fell"]
+[ext_resource type="Texture2D" uid="uid://63vicsfaln4q" path="res://assets/ui/button_normal.png" id="3_bn"]
+[ext_resource type="Texture2D" uid="uid://cjam8bat8ms35" path="res://assets/ui/button_hover.png" id="4_bh"]
+[ext_resource type="Texture2D" uid="uid://rxsipwqlm218" path="res://assets/ui/button_pressed.png" id="5_bp"]
+[ext_resource type="Texture2D" uid="uid://dgtbmb8oxvew" path="res://assets/ui/button_disabled.png" id="6_bd"]
+[ext_resource type="Texture2D" uid="uid://demkq0axkglu4" path="res://assets/ui/panel.png" id="7_panel"]
+
+[sub_resource type="StyleBoxTexture" id="btn_disabled"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+texture = ExtResource("6_bd")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[sub_resource type="StyleBoxEmpty" id="btn_focus"]
+
+[sub_resource type="StyleBoxTexture" id="btn_hover"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+texture = ExtResource("4_bh")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[sub_resource type="StyleBoxTexture" id="btn_normal"]
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+texture = ExtResource("3_bn")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[sub_resource type="StyleBoxTexture" id="btn_pressed"]
+content_margin_left = 16.0
+content_margin_top = 9.0
+content_margin_right = 16.0
+content_margin_bottom = 7.0
+texture = ExtResource("5_bp")
+texture_margin_left = 8.0
+texture_margin_top = 8.0
+texture_margin_right = 8.0
+texture_margin_bottom = 8.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[sub_resource type="StyleBoxTexture" id="panel"]
+content_margin_left = 14.0
+content_margin_top = 12.0
+content_margin_right = 14.0
+content_margin_bottom = 12.0
+texture = ExtResource("7_panel")
+texture_margin_left = 12.0
+texture_margin_top = 12.0
+texture_margin_right = 12.0
+texture_margin_bottom = 12.0
+axis_stretch_horizontal = 1
+axis_stretch_vertical = 1
+
+[sub_resource type="StyleBoxFlat" id="bar_bg"]
+bg_color = Color(0.11, 0.075, 0.05, 0.9)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.54, 0.384, 0.212, 1)
+corner_radius_top_left = 3
+corner_radius_top_right = 3
+corner_radius_bottom_right = 3
+corner_radius_bottom_left = 3
+
+[sub_resource type="StyleBoxFlat" id="bar_fill"]
+bg_color = Color(0.48, 0.1, 0.07, 1)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+
+[sub_resource type="StyleBoxEmpty" id="empty"]
+
+[sub_resource type="StyleBoxFlat" id="window_panel"]
+bg_color = Color(0.118, 0.082, 0.063, 0.97)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.54, 0.384, 0.212, 1)
+
+[resource]
+default_font = ExtResource("1_fell")
+default_font_size = 18
+Button/colors/font_color = Color(0.8, 0.75, 0.64, 1)
+Button/colors/font_disabled_color = Color(0.4, 0.36, 0.31, 1)
+Button/colors/font_hover_color = Color(0.95, 0.76, 0.5, 1)
+Button/colors/font_outline_color = Color(0.078, 0.063, 0.063, 1)
+Button/colors/font_pressed_color = Color(0.7, 0.36, 0.18, 1)
+Button/constants/outline_size = 3
+Button/styles/disabled = SubResource("btn_disabled")
+Button/styles/focus = SubResource("btn_focus")
+Button/styles/hover = SubResource("btn_hover")
+Button/styles/normal = SubResource("btn_normal")
+Button/styles/pressed = SubResource("btn_pressed")
+HeaderLabel/base_type = &"Label"
+HeaderLabel/colors/font_color = Color(0.8, 0.75, 0.64, 1)
+HeaderLabel/constants/outline_size = 6
+HeaderLabel/fonts/font = ExtResource("1_fell")
+Label/colors/font_color = Color(0.8, 0.75, 0.64, 1)
+Label/colors/font_outline_color = Color(0.078, 0.063, 0.063, 1)
+Label/constants/outline_size = 5
+PanelContainer/styles/panel = SubResource("panel")
+ProgressBar/styles/background = SubResource("bar_bg")
+ProgressBar/styles/fill = SubResource("bar_fill")
+RichTextLabel/colors/default_color = Color(0.8, 0.75, 0.64, 1)
+RichTextLabel/colors/font_outline_color = Color(0.078, 0.063, 0.063, 1)
+RichTextLabel/constants/outline_size = 3
+ScrollContainer/styles/panel = SubResource("empty")
+Window/styles/embedded_border = SubResource("window_panel")

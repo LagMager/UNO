@@ -1,0 +1,6 @@
+thunder.wav
+
+Extremely Close THUNDER! (no rain) by Spennnyyy -- https://freesound.org/s/350506/ -- License: Attribution 4.0
+https://creativecommons.org/licenses/by/4.0/
+
+Changes: silence at the start trimmed, cut to 7 seconds with a fade-out, mixed down to mono and normalized.

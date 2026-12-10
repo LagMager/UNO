@@ -1,0 +1,4 @@
+Textures from Poly Haven (polyhaven.com), CC0 1.0 (public domain):
+- ph_dry_ground_rocks.jpg: Dry Ground Rocks
+- ph_dark_rock.jpg: Dark Rock
+- ph_brown_planks_05.jpg: Brown Planks 05
