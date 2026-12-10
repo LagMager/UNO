@@ -2,6 +2,8 @@
 
 A Godot 4.7 project for a simple UNO game.
 
+![The duel against the Devil: your silver bullet aimed at him](docs/screenshot.jpg)
+
 ## Project layout
 
 - `scenes/` — game and interface scenes
