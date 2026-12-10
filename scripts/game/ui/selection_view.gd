@@ -3,6 +3,8 @@ extends CenterContainer
 
 signal single_encounter_requested(enemy_id: String)
 signal run_requested
+## The Devil's duel with your three objects in the inventory (to try the items and the ulti).
+signal items_duel_requested
 signal map_run_requested
 ## Open the shop on its own, just to look around and try it.
 signal shop_requested
@@ -23,6 +25,7 @@ const EnemyProfiles = preload("res://scripts/game/enemy_profiles.gd")
 @onready var rest_point_button: Button = get_node_or_null("Panel/Padding/Choices/ViewRestPoint")
 @onready var rest_button: Button = get_node_or_null("Panel/Padding/Choices/RestAtFire")
 @onready var back_button: Button = get_node_or_null("Panel/Padding/Choices/BackToMenu")
+@onready var items_duel_button: Button = get_node_or_null("Panel/Padding/Choices/ItemsDuel")
 
 
 func _ready() -> void:
@@ -38,6 +41,8 @@ func _ready() -> void:
 		rest_button.pressed.connect(func() -> void: rest_requested.emit())
 	if back_button != null:
 		back_button.pressed.connect(func() -> void: back_requested.emit())
+	if items_duel_button != null:
+		items_duel_button.pressed.connect(func() -> void: items_duel_requested.emit())
 	_populate_enemy_choices()
 
 
@@ -64,7 +69,7 @@ func _populate_enemy_choices() -> void:
 	for id: String in EnemyProfiles.ORDER:
 		var profile: Dictionary = EnemyProfiles.get_profile(id)
 		var button := Button.new()
-		button.name = "%sButton" % profile["name"]
+		button.name = "%sButton" % id.capitalize()
 		button.text = "%s — %s" % [profile["name"], profile["description"]]
 		button.custom_minimum_size.y = 42
 		button.pressed.connect(request_single_encounter.bind(id))

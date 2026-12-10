@@ -17,4 +17,4 @@ func is_met(run_state: RunState) -> bool:
 
 
 func describe() -> String:
-	return "Requires %d HP" % minimum_health
+	return "Requiere %d de vida" % minimum_health

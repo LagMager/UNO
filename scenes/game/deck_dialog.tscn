@@ -3,5 +3,6 @@
 [ext_resource type="Script" path="res://scripts/game/ui/deck_dialog.gd" id="1_deck_dialog"]
 
 [node name="DeckDialog" type="AcceptDialog"]
-title = "Your deck"
+title = "Tu baraja"
+ok_button_text = "Cerrar"
 script = ExtResource("1_deck_dialog")

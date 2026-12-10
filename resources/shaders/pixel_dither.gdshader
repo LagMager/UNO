@@ -6,10 +6,10 @@ shader_type canvas_item;
 // "Things went bad" effects, driven from the duel: chromatic split, desaturation,
 // a hot flash, a blackout and a wobble of the image.
 
-uniform float levels = 9.0;      // color steps per channel
-uniform float contrast = 1.22;
-uniform float black_crush = 0.06;
-uniform float dither_amount = 1.0;
+uniform float levels = 11.0;     // color steps per channel
+uniform float contrast = 1.18;
+uniform float black_crush = 0.05;
+uniform float dither_amount = 0.8;
 uniform float aberration = 0.0;   // 0..~0.02, in UV
 uniform float desaturate = 0.0;   // 0..1
 uniform float flash = 0.0;        // 0..1, hot white-red flash

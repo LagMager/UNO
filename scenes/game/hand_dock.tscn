@@ -38,15 +38,15 @@ theme_override_constants/separation = 8
 
 [node name="RestartButton" type="Button" parent="Actions"]
 layout_mode = 2
-text = "Restart encounter"
+text = "Reiniciar duelo"
 
 [node name="DeckButton" type="Button" parent="Actions"]
 layout_mode = 2
-text = "Deck (60)"
+text = "Baraja (60)"
 
 [node name="ChooseModeButton" type="Button" parent="Actions"]
 layout_mode = 2
-text = "Choose mode"
+text = "Elegir modo"
 
 [node name="Spacer" type="Control" parent="Actions"]
 layout_mode = 2
@@ -55,8 +55,8 @@ size_flags_horizontal = 3
 [node name="NextButton" type="Button" parent="Actions"]
 visible = false
 layout_mode = 2
-text = "Next encounter"
+text = "Siguiente duelo"
 
 [node name="DrawButton" type="Button" parent="Actions"]
 layout_mode = 2
-text = "Draw 1 and end turn"
+text = "Robar 1 y pasar"

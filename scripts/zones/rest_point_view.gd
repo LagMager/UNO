@@ -21,7 +21,7 @@ const SKY_SHADER := preload("res://resources/shaders/night_sky.gdshader")
 const OUTLINE := preload("res://resources/shaders/outline.gdshader")
 const FLAME_SHADER := preload("res://resources/shaders/toon_flame.gdshader")
 
-const PIXEL_SHRINK := 3
+const PIXEL_SHRINK := 2
 const EYE := Vector3(0.0, 0.98, 0.0)     # sitting on the ground by the fire
 ## The walk in: from the dark behind you up to your spot by the fire, then you sit down.
 const WALK_FROM := Vector3(0.25, 1.62, 2.9)

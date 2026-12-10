@@ -22,7 +22,7 @@ const FABRIC_TEX := preload("res://assets/textures/fabric_noise.png")
 const GRIME_TEX := preload("res://assets/textures/grime.png")
 const OUTLINE := preload("res://resources/shaders/outline.gdshader")
 
-const PIXEL_SHRINK := 3
+const PIXEL_SHRINK := 2
 const CARD_SIZE := Vector2(0.088, 0.124)
 const COIN_VALUE := 5
 const COUNTER_TOP := 1.0
@@ -113,6 +113,7 @@ func _ready() -> void:
 	_build_props()
 	_build_merchant()
 	_build_hands()
+	_build_drawn_hands()
 
 
 # ------------------------------------------------------------------ materials
@@ -525,6 +526,96 @@ func _merchant_play(clip: String, blend := 0.35) -> void:
 
 
 # ------------------------------------------------------------------ the player's arms
+## Your hands are drawn (the same Gemini drawings as at the Devil's table, DrawnHands): the 3D
+## fists stay as invisible handles (what you take is carried by them), the drawing sits on top,
+## its pose chosen by what the hand is doing.
+var _drawn: Control
+const SLEEVE_COL := Color(0.16, 0.12, 0.1)
+var _drawn_pose := {"L": "throw", "R": "throw"}
+var _drawn_pop := {"L": 0.0, "R": 0.0}
+
+
+func _build_drawn_hands() -> void:
+	for side: String in ["L", "R"]:
+		for c: Node in (_fist[side] as Node3D).get_children():
+			(c as Node3D).visible = false
+	for k: String in _parts.keys():
+		(_parts[k] as Node3D).visible = false
+	_drawn = Control.new()
+	_drawn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_drawn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var hm := ShaderMaterial.new()
+	hm.shader = preload("res://resources/shaders/comic_panel.gdshader")
+	hm.set_shader_parameter("px", 3.0)
+	hm.set_shader_parameter("grain", 0.03)
+	hm.set_shader_parameter("boil", 0.6)
+	hm.set_shader_parameter("stains", 0.0)
+	hm.set_shader_parameter("edge_dirt", 0.0)
+	hm.set_shader_parameter("bleed", 0.3)
+	_drawn.draw.connect(_draw_drawn_hands)
+	add_child(_drawn)
+	var sleeves := Control.new()      # (under the hands, without the print filter)
+	sleeves.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sleeves.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sleeves.draw.connect(_draw_drawn_sleeves.bind(sleeves))
+	add_child(sleeves)
+	move_child(sleeves, _drawn.get_index())
+	_drawn.material = hm
+	_drawn.set_meta("sleeves", sleeves)
+
+
+## What each hand is doing decides its drawing: holding something, reaching, pointing at what
+## you look at, or resting loose.
+func _pose_for(side: String) -> String:
+	var fist := _fist[side] as Node3D
+	var held := fist.get_child_count() > 2
+	if held:
+		return "fist" if _bottle.get_parent() == fist else "pinch"
+	if _hand_busy[side]:
+		return "open"
+	if side == "R" and hover >= 0:
+		return "point"
+	return "throw"
+
+
+func _drawn_at(side: String) -> Vector2:
+	var p := camera.unproject_position((_fist[side] as Node3D).global_position) * float(PIXEL_SHRINK)
+	return p
+
+
+func _drawn_shoulder(side: String) -> Vector2:
+	return Vector2(size.x * (0.5 + (0.42 if side == "R" else -0.42)), size.y * 1.25)
+
+
+func _drawn_xf(side: String) -> Transform2D:
+	var sw := 1.0 + 0.12 * sin(float(_drawn_pop[side]) * PI)
+	return DrawnHands.xf(_drawn_pose[side], 1 if side == "R" else -1, _drawn_at(side), _drawn_shoulder(side), size.y * 0.5, 0.0, sw)
+
+
+func _update_drawn_hands(delta: float) -> void:
+	if _drawn == null:
+		return
+	for side: String in ["L", "R"]:
+		var want := _pose_for(side)
+		if want != _drawn_pose[side]:
+			_drawn_pose[side] = want
+			_drawn_pop[side] = 1.0
+		_drawn_pop[side] = maxf(float(_drawn_pop[side]) - delta * 5.0, 0.0)
+	_drawn.queue_redraw()
+	(_drawn.get_meta("sleeves") as Control).queue_redraw()
+
+
+func _draw_drawn_hands() -> void:
+	for side: String in ["L", "R"]:
+		DrawnHands.draw_hand(_drawn, _drawn_pose[side], 1 if side == "R" else -1, _drawn_xf(side))
+
+
+func _draw_drawn_sleeves(ci: Control) -> void:
+	for side: String in ["L", "R"]:
+		DrawnHands.draw_sleeve(ci, _drawn_pose[side], 1 if side == "R" else -1, _drawn_xf(side),
+			_drawn_shoulder(side) - _drawn_at(side), size.y, SLEEVE_COL)
+
+
 func _build_hands() -> void:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = ARM
@@ -999,6 +1090,7 @@ func _process(delta: float) -> void:
 		var fist := _fist[side] as Node3D
 		fist.global_transform = fist.global_transform.interpolate_with(want, 1.0 - exp(-delta * 5.0))
 	_update_arms()
+	_update_drawn_hands(delta)
 	# shopkeeper: leaning on his case, a habit now and then; he watches what you look at
 	_fidget_wait -= delta
 	_offer_cool -= delta

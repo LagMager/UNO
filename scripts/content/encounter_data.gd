@@ -29,7 +29,7 @@ func _init(
 	p_description: String = ""
 ) -> void:
 	var profile: Dictionary = EnemyProfiles.get_profile(p_profile_id)
-	var resolved_name: String = p_name if not p_name.is_empty() else str(profile.get("name", "Standard"))
+	var resolved_name: String = p_name if not p_name.is_empty() else str(profile.get("name", "Estándar"))
 	var resolved_desc: String = p_description if not p_description.is_empty() else str(profile.get("description", ""))
 	super._init(p_id, resolved_name, resolved_desc)
 	enemy_profile_id = p_profile_id

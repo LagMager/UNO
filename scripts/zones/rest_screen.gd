@@ -58,11 +58,11 @@ func _build_ui() -> void:
 	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_ui.add_child(box)
 	var title := _label(30, true)
-	title.text = "The Rest Point"
+	title.text = "El descanso"
 	box.add_child(title)
 	# the doc's own words for the place
 	var lore := _label(17, false)
-	lore.text = "Always night here. Better not make your stay too long."
+	lore.text = "Aquí siempre es de noche. Mejor no te quedes mucho."
 	lore.add_theme_font_override("font", ITALIC)
 	lore.add_theme_color_override("font_color", DIM)
 	box.add_child(lore)
@@ -84,7 +84,7 @@ func _build_ui() -> void:
 	_feedback.modulate.a = 0.0
 	_ui.add_child(_feedback)
 	_leave = Button.new()
-	_leave.text = "Move on"
+	_leave.text = "Seguir"
 	_leave.custom_minimum_size = Vector2(150, 44)
 	_leave.focus_mode = Control.FOCUS_NONE
 	_leave.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -173,7 +173,7 @@ func _sync() -> void:
 		return
 	var state := _iv.get_run_state()
 	if state != null:
-		_hp.text = "HP  %d / %d" % [maxi(state.current_health, 0), state.max_health]
+		_hp.text = "Vida  %d / %d" % [maxi(state.current_health, 0), state.max_health]
 	for c in _options.get_children():
 		c.queue_free()
 	var i := 0
@@ -219,7 +219,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 # ------------------------------------------------------------------ debug: change circle
-const CIRCLE_NAMES := ["Mesquite", "Limbo", "Lust"]
+const CIRCLE_NAMES := ["Mezquital", "Limbo", "Lujuria"]
 var _circles: HBoxContainer
 
 

@@ -9,6 +9,7 @@ signal interaction_finished(pending_encounter: EncounterData)
 ## The shop's stock, gold or health changed (a purchase was made).
 signal shop_changed
 
+const InteractionSfx = preload("res://scripts/audio/interaction_sfx.gd")
 const RewardSystem = preload("res://scripts/game/reward_system.gd")
 
 var _run_state: RunState = null
@@ -35,12 +36,12 @@ func open_safe_room(run_state: RunState, rest_data: RestSiteData) -> void:
 	_decision_runner = null
 	var data: RestSiteData = rest_data if rest_data != null else RestSiteData.new()
 
-	type_label.text = "SAFE ROOM"
+	type_label.text = "DESCANSO"
 	title_label.text = data.display_name
 	description_label.text = data.description
 	feedback_label.text = ""
 	feedback_label.visible = false
-	continue_button.text = "Return to map"
+	continue_button.text = "Volver al mapa"
 	continue_button.visible = true
 	_refresh_stats()
 	_clear_options()
@@ -48,10 +49,12 @@ func open_safe_room(run_state: RunState, rest_data: RestSiteData) -> void:
 	var rest_btn := Button.new()
 	rest_btn.name = "RestHealButton"
 	rest_btn.custom_minimum_size.y = 40
-	rest_btn.text = "Rest — Recover %d HP" % data.heal_amount
+	rest_btn.text = "Descansar — Recupera %d de vida" % data.heal_amount
 	rest_btn.pressed.connect(func() -> void:
 		var healed: int = _run_state.modify_health(data.heal_amount)
-		_show_feedback("Recovered %d HP." % healed)
+		if healed > 0:
+			InteractionSfx.rest(self)
+		_show_feedback("Recuperaste %d de vida." % healed)
 		_disable_all_options()
 		_refresh_stats()
 	)
@@ -61,13 +64,14 @@ func open_safe_room(run_state: RunState, rest_data: RestSiteData) -> void:
 		var upgrade_btn := Button.new()
 		upgrade_btn.name = "RestUpgradeButton"
 		upgrade_btn.custom_minimum_size.y = 40
-		upgrade_btn.text = "Forge — Upgrade a card in your deck (+2 DMG)"
+		upgrade_btn.text = "Forja — Mejora una carta de tu baraja (+2 de daño)"
 		upgrade_btn.pressed.connect(func() -> void:
 			var upgraded: Card = _run_state.player_deck.upgrade_first_unupgraded()
 			if upgraded != null:
-				_show_feedback("Upgraded card to %s!" % upgraded.get_label())
+				InteractionSfx.rest(self)
+				_show_feedback("¡Carta mejorada: %s!" % upgraded.get_label())
 			else:
-				_show_feedback("All cards in your deck are already upgraded.")
+				_show_feedback("Todas las cartas de tu baraja ya están mejoradas.")
 			_disable_all_options()
 			_refresh_stats()
 		)
@@ -79,12 +83,12 @@ func open_shop(run_state: RunState, shop_data: ShopData) -> void:
 	_decision_runner = null
 	_active_shop_data = shop_data if shop_data != null else ShopData.new()
 
-	type_label.text = "SHOP"
+	type_label.text = "TIENDA"
 	title_label.text = _active_shop_data.display_name
 	description_label.text = _active_shop_data.description
 	feedback_label.text = ""
 	feedback_label.visible = false
-	continue_button.text = "Leave shop"
+	continue_button.text = "Salir de la tienda"
 	continue_button.visible = true
 
 	_shop_cards = RewardSystem.generate_card_rewards(maxi(_active_shop_data.card_slot_count, 1))
@@ -103,12 +107,12 @@ func open_decision(run_state: RunState, decision_data: DecisionData, runner: Ref
 
 	# Placeholder fallback when DecisionRunner is not supplied
 	var data: DecisionData = decision_data if decision_data != null else DecisionData.new()
-	type_label.text = "DECISION / EVENT"
+	type_label.text = "DECISIÓN / EVENTO"
 	title_label.text = data.title
 	description_label.text = data.description
 	feedback_label.text = ""
 	feedback_label.visible = false
-	continue_button.text = "Continue to map"
+	continue_button.text = "Seguir al mapa"
 	continue_button.visible = true
 	_refresh_stats()
 	_clear_options()
@@ -153,8 +157,8 @@ func _render_active_decision_from_runner() -> void:
 	_clear_options()
 
 	var current_decision: DecisionData = _decision_runner.current_decision
-	type_label.text = "DECISION / EVENT"
-	title_label.text = current_decision.title if current_decision != null else "Event"
+	type_label.text = "DECISIÓN / EVENTO"
+	title_label.text = current_decision.title if current_decision != null else "Evento"
 	description_label.text = current_decision.description if current_decision != null else ""
 
 	if not _decision_runner.last_outcome_description.is_empty():
@@ -163,14 +167,14 @@ func _render_active_decision_from_runner() -> void:
 		feedback_label.visible = false
 
 	if _decision_runner.is_finished:
-		continue_button.text = "Enter combat" if _decision_runner.pending_encounter != null else "Return to map"
+		continue_button.text = "Entrar al duelo" if _decision_runner.pending_encounter != null else "Volver al mapa"
 		continue_button.visible = true
 		return
 
 	continue_button.visible = false
 	var states: Array[Dictionary] = _decision_runner.get_choice_states()
 	if states.is_empty():
-		continue_button.text = "Return to map"
+		continue_button.text = "Volver al mapa"
 		continue_button.visible = true
 		return
 
@@ -199,7 +203,7 @@ func _render_shop_options(data: ShopData) -> void:
 		buy_btn.name = "BuyCardButton_%d" % index
 		buy_btn.custom_minimum_size.y = 38
 		var summary: String = RewardSystem.describe_card(card)
-		buy_btn.text = "Sold — %s" % card.get_label() if already_bought else "Buy %s (%s) — %d Gold" % [card.get_label(), summary, data.base_card_price]
+		buy_btn.text = "Vendida — %s" % card.get_label() if already_bought else "Comprar %s (%s) — %d de oro" % [card.get_label(), summary, data.base_card_price]
 		buy_btn.disabled = already_bought or not _run_state.can_afford(data.base_card_price)
 		buy_btn.pressed.connect(_on_shop_buy_card.bind(index))
 		options_container.add_child(buy_btn)
@@ -208,7 +212,7 @@ func _render_shop_options(data: ShopData) -> void:
 		var heal_btn := Button.new()
 		heal_btn.name = "ShopHealButton"
 		heal_btn.custom_minimum_size.y = 38
-		heal_btn.text = "Heal %d HP — %d Gold" % [data.heal_amount, data.heal_price]
+		heal_btn.text = "Curar %d de vida — %d de oro" % [data.heal_amount, data.heal_price]
 		heal_btn.disabled = not _run_state.can_afford(data.heal_price) or _run_state.current_health >= _run_state.max_health
 		heal_btn.pressed.connect(_on_shop_heal)
 		options_container.add_child(heal_btn)
@@ -224,7 +228,8 @@ func _on_shop_buy_card(index: int) -> void:
 	_run_state.modify_gold(-_active_shop_data.base_card_price)
 	_run_state.player_deck.add_card(card)
 	_shop_purchased_indices.append(index)
-	_show_feedback("Purchased %s!" % card.get_label())
+	InteractionSfx.purchase(self)
+	_show_feedback("¡Compraste %s!" % card.get_label())
 	_render_shop_options(_active_shop_data)
 
 
@@ -233,7 +238,9 @@ func _on_shop_heal() -> void:
 		return
 	_run_state.modify_gold(-_active_shop_data.heal_price)
 	var healed: int = _run_state.modify_health(_active_shop_data.heal_amount)
-	_show_feedback("Restored %d HP." % healed)
+	if healed > 0:
+		InteractionSfx.purchase(self)
+	_show_feedback("Recuperaste %d de vida." % healed)
 	_render_shop_options(_active_shop_data)
 
 
@@ -241,7 +248,7 @@ func _refresh_stats() -> void:
 	if _run_state == null:
 		stats_label.text = ""
 		return
-	stats_label.text = "HP: %d / %d  |  Gold: %d  |  Deck: %d cards" % [
+	stats_label.text = "Vida: %d / %d  |  Oro: %d  |  Baraja: %d cartas" % [
 		maxi(_run_state.current_health, 0),
 		_run_state.max_health,
 		_run_state.gold,

@@ -13,8 +13,8 @@ extends NodeContentData
 
 func _init(
 	p_id: String = "shop_default",
-	p_name: String = "Merchant Shop",
-	p_description: String = "Spend gold to buy cards or mend your wounds."
+	p_name: String = "Tienda del mercader",
+	p_description: String = "Gasta oro en cartas o en curarte las heridas."
 ) -> void:
 	super._init(p_id, p_name, p_description)
 

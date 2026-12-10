@@ -86,7 +86,7 @@ func _paint() -> void:
 	var y := h * 0.5
 	var x := 4.0
 	# ---- LIFE: a cartridge belt
-	x += _text(c, Vector2(x, y), "LIFE", ASH, 9) + 5.0
+	x += _text(c, Vector2(x, y), "VIDA", ASH, 9) + 5.0
 	var shake := Vector2(sin(_time * 60.0) * 1.5 * _hurt_flash, 0)
 	var loops := max_health
 	var belt := Rect2(Vector2(x, y - 6) + shake, Vector2(loops * 6.0 + 6.0, 13))
@@ -110,7 +110,7 @@ func _paint() -> void:
 	x = belt.end.x + 6.0
 	x += _text(c, Vector2(x, y), "%d/%d" % [health, max_health], BONE.lerp(HURT, _hurt_flash), 11) + 16.0
 	# ---- TEARS: a small glass vial with a faint light in it
-	x += _text(c, Vector2(x, y), "TEARS", ASH, 9) + 5.0
+	x += _text(c, Vector2(x, y), "LÁGRIMAS", ASH, 9) + 5.0
 	var vial := Rect2(x, y - 9, 8, 17)
 	var glow := TEAR
 	glow.a = 0.18 + 0.08 * sin(_time * 1.7) + _tear_flash * 0.4
@@ -127,7 +127,7 @@ func _paint() -> void:
 	x += _text(c, Vector2(x, y), "%d" % tears, BONE, 11) + 16.0
 	# ---- DECK: a worn stack of cards
 	var start := x
-	x += _text(c, Vector2(x, y), "DECK", ASH, 9) + 5.0
+	x += _text(c, Vector2(x, y), "BARAJA", ASH, 9) + 5.0
 	for k: int in range(3):
 		var card := Rect2(x + k * 2.0, y - 9 - k * 1.0, 10, 15)
 		c.draw_rect(card.grow(1), INK)

@@ -10,6 +10,9 @@ const EncounterDataScript = preload("res://scripts/content/encounter_data.gd")
 const MODE_SINGLE := "single"
 const MODE_RUN := "run"
 const MODE_MAP := "map"
+## The bet with the Devil before the map (see devil_prologue.gd): a hand you lose.
+const MODE_PROLOGUE := "prologue"
+const PROLOGUE_ENEMY := "diablo"
 const BETWEEN_FIGHT_RECOVERY := 3
 
 var encounter: RefCounted
@@ -44,6 +47,15 @@ func start_run() -> bool:
 	return _begin_encounter(EnemyProfiles.ORDER[0], Encounter.STARTING_HEALTH)
 
 
+func start_prologue() -> bool:
+	mode = MODE_PROLOGUE
+	run_index = 0
+	map_run_state = null
+	active_encounter_data = null
+	encounter.player_deck.reset_to_starter()
+	return _begin_encounter(PROLOGUE_ENEMY, Encounter.STARTING_HEALTH)
+
+
 func start_map_encounter(p_run_state: RunStateScript, encounter_data: EncounterDataScript) -> bool:
 	if p_run_state == null or encounter_data == null or not encounter_data.is_valid():
 		return false
@@ -74,6 +86,8 @@ func can_advance_run() -> bool:
 
 
 func restart() -> bool:
+	if mode == MODE_PROLOGUE:
+		return start_prologue()
 	if mode == MODE_RUN:
 		return start_run()
 	if mode == MODE_SINGLE:
@@ -106,7 +120,7 @@ func claim_reward(index: int) -> bool:
 	var chosen_card: Card = reward_choices[index]
 	if RewardSystem.claim_reward(encounter.player_deck, chosen_card):
 		reward_resolved = true
-		encounter.events.push_front("Reward: Added %s to your deck." % chosen_card.get_label())
+		encounter.events.push_front("Botín: %s entra a tu baraja." % chosen_card.get_label())
 		return true
 	return false
 
@@ -115,27 +129,30 @@ func skip_reward() -> bool:
 	if reward_resolved:
 		return false
 	reward_resolved = true
-	encounter.events.push_front("Reward: Skipped card reward.")
+	encounter.events.push_front("Botín: dejaste pasar la carta.")
 	return true
 
 
 func status_text() -> String:
-	var status: String = encounter.result.to_upper() if encounter.phase == Encounter.PHASE_FINISHED else "Round %d — Your turn" % (encounter.completed_rounds + 1)
+	var result_text: String = "VICTORIA" if encounter.result == "Victory" else "DERROTA"
+	var status: String = result_text if encounter.phase == Encounter.PHASE_FINISHED else "Ronda %d — Tu turno" % (encounter.completed_rounds + 1)
 	if mode == MODE_RUN and encounter.phase == Encounter.PHASE_FINISHED:
 		if encounter.result == "Defeat":
-			status = "RUN ENDED — DEFEAT"
+			status = "FIN DE LA PARTIDA — DERROTA"
 		elif run_index == EnemyProfiles.ORDER.size() - 1:
-			status = "RUN COMPLETE — VICTORY"
-	return "%s  |  Your HP: %d" % [status, maxi(encounter.player_health, 0)]
+			status = "PARTIDA COMPLETA — VICTORIA"
+	return "%s  |  Tu vida: %d" % [status, maxi(encounter.player_health, 0)]
 
 
 func progress_text() -> String:
 	var profile: Dictionary = encounter.enemy_profile()
+	if mode == MODE_PROLOGUE:
+		return "La apuesta · %s" % profile["name"]
 	if mode == MODE_MAP and map_run_state != null:
-		return "Map expedition · %s  |  Gold: %d" % [profile["name"], map_run_state.gold]
+		return "Expedición · %s  |  Oro: %d" % [profile["name"], map_run_state.gold]
 	if mode == MODE_RUN:
-		return "Encounter %d / %d · %s" % [run_index + 1, EnemyProfiles.ORDER.size(), profile["name"]]
-	return "Single encounter · %s" % profile["name"]
+		return "Duelo %d / %d · %s" % [run_index + 1, EnemyProfiles.ORDER.size(), profile["name"]]
+	return "Duelo suelto · %s" % profile["name"]
 
 
 func _begin_encounter(enemy_id: String, health: int) -> bool:

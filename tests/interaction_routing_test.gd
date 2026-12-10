@@ -57,7 +57,7 @@ func _run() -> void:
 	_check(ui.combat_view.visible and not ui.map_view.visible, "Encounter node should route to CombatView.")
 	ui.encounter.player_health = 5
 	_force_combat_victory(ui)
-	_check(ui.hand_dock.next_button.visible and ui.hand_dock.next_button.text == "Return to map", "Winning map encounter should display 'Return to map' button.")
+	_check(ui.hand_dock.next_button.visible and ui.hand_dock.next_button.text == "Volver al mapa", "Winning map encounter should display 'Return to map' button.")
 	ui.advance_run()
 	await process_frame
 	_check(ui.map_view.visible and state.is_node_completed("n_enc") and state.current_health == 5 and state.gold == 55, "Completing encounter should sync HP (5), add gold (+15 -> 55), and return to MapView.")
@@ -65,7 +65,7 @@ func _run() -> void:
 	# 2. Select Decision node -> routes to NodeInteractionView
 	_check(ui.map_view.request_select_node("n_dec"), "Selecting Decision node should succeed.")
 	await process_frame
-	_check(ui.interaction_view.visible and ui.interaction_view.type_label.text == "DECISION / EVENT", "Decision node should route to NodeInteractionView.")
+	_check(ui.interaction_view.visible and ui.interaction_view.type_label.text == "DECISIÓN / EVENTO", "Decision node should route to NodeInteractionView.")
 	ui.interaction_view.finish_interaction()
 	await process_frame
 	_check(ui.map_view.visible and state.is_node_completed("n_dec"), "Completing Decision should return to MapView.")
@@ -73,7 +73,7 @@ func _run() -> void:
 	# 3. Select Shop node -> buy a card and return to MapView
 	_check(ui.map_view.request_select_node("n_shop"), "Selecting Shop node should succeed.")
 	await process_frame
-	_check(ui.interaction_view.visible and ui.interaction_view.type_label.text == "SHOP", "Shop node should route to NodeInteractionView.")
+	_check(ui.interaction_view.visible and ui.interaction_view.type_label.text == "TIENDA", "Shop node should route to NodeInteractionView.")
 	var deck_before_shop: int = state.player_deck.size()
 	_check(ui.interaction_view.select_option_index(0), "Buying first shop card should succeed.")
 	_check(state.player_deck.size() == deck_before_shop + 1 and state.gold == 30, "Shop purchase should add card to deck and spend 25 gold.")
@@ -84,7 +84,7 @@ func _run() -> void:
 	# 4. Select Safe Room node -> heal +3 HP and return to MapView
 	_check(ui.map_view.request_select_node("n_rest"), "Selecting Safe Room node should succeed.")
 	await process_frame
-	_check(ui.interaction_view.visible and ui.interaction_view.type_label.text == "SAFE ROOM", "Safe Room node should route to NodeInteractionView.")
+	_check(ui.interaction_view.visible and ui.interaction_view.type_label.text == "DESCANSO", "Safe Room node should route to NodeInteractionView.")
 	_check(ui.interaction_view.select_option_index(0), "Choosing Rest option should heal player.")
 	_check(state.current_health == 8, "Safe Room rest should heal from 5 to 8 HP.")
 	ui.interaction_view.finish_interaction()

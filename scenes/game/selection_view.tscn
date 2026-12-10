@@ -41,49 +41,54 @@ theme_override_constants/separation = 12
 theme_type_variation = &"HeaderLabel"
 layout_mode = 2
 theme_override_font_sizes/font_size = 20
-text = "Debug"
+text = "Pruebas"
 horizontal_alignment = 1
 
 [node name="ChooseEnemyButton" type="Button" parent="Panel/Padding/Choices"]
 layout_mode = 2
-text = "Choose an enemy"
+text = "Elige un rival"
 
 [node name="EnemyChoices" type="VBoxContainer" parent="Panel/Padding/Choices"]
 visible = false
 layout_mode = 2
 
+[node name="ItemsDuel" type="Button" parent="Panel/Padding/Choices"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "Duelo con objetos contra el Diablo"
+
 [node name="ThreeEncounters" type="Button" parent="Panel/Padding/Choices"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Play 3 encounters"
+text = "Jugar 3 duelos"
 
 [node name="RunDetails" type="Label" parent="Panel/Padding/Choices"]
 layout_mode = 2
-text = "Standard → Aggressor → Trickster · Recover 3 HP between wins"
+text = "Estándar → Agresor → Tramposo · Recuperas 3 de vida entre victorias"
 horizontal_alignment = 1
 autowrap_mode = 3
 
 [node name="MapExpedition" type="Button" parent="Panel/Padding/Choices"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Play map expedition"
+text = "Jugar expedición por el mapa"
 
 [node name="VisitShop" type="Button" parent="Panel/Padding/Choices"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Visit the shop"
+text = "Visitar la tienda"
 
 [node name="ViewRestPoint" type="Button" parent="Panel/Padding/Choices"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "View rest point"
+text = "Ver el descanso"
 
 [node name="RestAtFire" type="Button" parent="Panel/Padding/Choices"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Rest at the fire"
+text = "Descansar junto al fuego"
 
 [node name="BackToMenu" type="Button" parent="Panel/Padding/Choices"]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "Back"
+text = "Volver"

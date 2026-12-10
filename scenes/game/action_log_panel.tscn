@@ -33,7 +33,7 @@ theme_override_constants/separation = 6
 theme_type_variation = &"HeaderLabel"
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
-text = "Recent actions"
+text = "Últimas jugadas"
 
 [node name="EnemyLabel" type="Label" parent="LogMargin/LogColumn"]
 layout_mode = 2

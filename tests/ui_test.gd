@@ -39,15 +39,15 @@ func _run() -> void:
 	var draw_button: Button = ui.find_child("DrawButton", true, false)
 	var deck_button: Button = ui.find_child("DeckButton", true, false)
 	_check(enemy != null and bar != null and log_panel != null and hand != null and draw_button != null and deck_button != null, "Combat UI elements should exist.")
-	_check(deck_button.text == "Deck (60)", "Deck button should show the collection size.")
+	_check(deck_button.text == "Baraja (60)", "Deck button should show the collection size.")
 	ui.open_deck_dialog()
-	_check(ui.deck_dialog.dialog_text.contains("Wild ×4"), "Deck view should show the starter composition.")
+	_check(ui.deck_dialog.dialog_text.contains("Comodín ×4"), "Deck view should show the starter composition.")
 	ui.deck_dialog.hide()
 	_check(absf(enemy.get_global_rect().get_center().x - ui.get_viewport_rect().size.x * 0.5) < 30.0, "Enemy should be centered on a wide screen.")
 	_check(hand.get_global_rect().get_center().y > enemy.get_global_rect().get_center().y, "Cards should sit below the enemy.")
 	_check(hand.get_child_count() > 0 and hand.get_child(0) is CardViewControl, "Hand cards should use the reusable card scene.")
 	var first_card: CardViewControl = hand.get_child(0)
-	_check(first_card.find_child("Name").text != "" and first_card.find_child("TypeColor").text != "" and first_card.find_child("Damage").text.contains("DMG"), "Card scene should show name, type/color, and damage.")
+	_check(first_card.find_child("Name").text != "" and first_card.find_child("TypeColor").text != "" and first_card.find_child("Damage").text.contains("DAÑO"), "Card scene should show name, type/color, and damage.")
 	_check(absf(hand.get_global_rect().get_center().x - ui.get_viewport_rect().size.x * 0.5) < 30.0, "Cards should be centered on a wide screen.")
 	_check(log_panel.get_global_rect().end.y < hand.get_global_rect().position.y, "Wide log should not overlap the cards.")
 	_check(absf(draw_button.get_global_rect().end.x - (ui.get_viewport_rect().size.x - 24.0)) < 8.0, "Draw button should sit at the bottom right on a wide screen.")
@@ -70,7 +70,7 @@ func _run() -> void:
 	ui.hand_dock.press_card(0)
 	_check(ui.encounter.enemy_health == 7 and bar.value == 7.0, "Card play should update enemy HP and bar immediately.")
 	_check(ui.enemy_stage.damage_popups.size() == 1 and ui.enemy_stage.damage_popups[0].text == "-1", "Card play should create correct damage popup.")
-	_check(ui.action_log_panel.entries_label.text.contains("Enemy takes 1 damage"), "Card damage should appear in the action log.")
+	_check(ui.action_log_panel.entries_label.text.contains("El rival recibe 1 de daño"), "Card damage should appear in the action log.")
 	await create_timer(0.75).timeout
 	_check(ui.enemy_stage.damage_popups.is_empty(), "Damage popup should fade and be removed.")
 	_check(enemy.color.is_equal_approx(Color("#696969")), "Enemy flash should return to gray.")
@@ -97,7 +97,7 @@ func _run() -> void:
 	var selection_panel: PanelContainer = ui.selection_view.get_child(0)
 	_check(selection_panel.get_global_rect().position.x >= 0 and selection_panel.get_global_rect().end.x <= ui.get_viewport_rect().size.x, "Selection panel should fit the narrow window.")
 	ui.start_single("trickster")
-	_check(ui.encounter.enemy_id == "trickster" and ui.combat_hud.progress_label.text.contains("Trickster"), "Single enemy selection should use the chosen profile.")
+	_check(ui.encounter.enemy_id == "trickster" and ui.combat_hud.progress_label.text.contains("Tramposo"), "Single enemy selection should use the chosen profile.")
 	_force_victory(ui)
 	_check(not ui.hand_dock.next_button.visible, "Single encounter victory should not offer a next fight.")
 	_check(ui.reward_panel.visible and ui.run_session.reward_choices.size() == 3, "Victory should present 3 card reward choices.")
@@ -123,10 +123,10 @@ func _run() -> void:
 	ui.advance_run()
 	_check(ui.run_session.run_index == 2 and ui.encounter.enemy_id == "trickster", "Run should progress to the third profile.")
 	_force_victory(ui)
-	_check(not ui.hand_dock.next_button.visible and ui.combat_hud.status_label.text.contains("RUN COMPLETE"), "Third victory should complete the run.")
+	_check(not ui.hand_dock.next_button.visible and ui.combat_hud.status_label.text.contains("PARTIDA COMPLETA"), "Third victory should complete the run.")
 	ui.restart_encounter()
 	_check(ui.run_session.run_index == 0 and ui.encounter.enemy_id == "standard" and ui.encounter.player_health == 8, "Restart run should return to the first encounter.")
-	_check(ui.encounter.player_deck.size() == 60 and deck_button.text == "Deck (60)", "Restart run should restore the starter collection.")
+	_check(ui.encounter.player_deck.size() == 60 and deck_button.text == "Baraja (60)", "Restart run should restore the starter collection.")
 	ui.encounter.player_health = 1
 	ui.encounter.completed_rounds = 1
 	ui.encounter.enemy_hand.clear()
@@ -136,7 +136,7 @@ func _run() -> void:
 	ui.encounter.discard_pile.append(Card.new(Card.CardColor.RED, Card.Kind.NUMBER, 1))
 	ui.encounter.active_color = Card.CardColor.RED
 	ui.hand_dock.request_draw()
-	_check(ui.encounter.result == "Defeat" and not ui.hand_dock.next_button.visible and ui.combat_hud.status_label.text.contains("RUN ENDED"), "Defeat should end the run without a next encounter.")
+	_check(ui.encounter.result == "Defeat" and not ui.hand_dock.next_button.visible and ui.combat_hud.status_label.text.contains("FIN DE LA PARTIDA"), "Defeat should end the run without a next encounter.")
 
 	if failures == 0:
 		print("UI tests passed.")
