@@ -3,6 +3,7 @@ extends VBoxContainer
 signal reward_selected(index: int)
 signal reward_skipped
 
+const InteractionSfx = preload("res://scripts/audio/interaction_sfx.gd")
 const RewardSystem = preload("res://scripts/game/reward_system.gd")
 const CardViewControl = preload("res://scripts/game/card_view.gd")
 const CARD_VIEW = preload("res://scenes/game/card_view.tscn")
@@ -38,6 +39,7 @@ func render_rewards(session: RefCounted) -> void:
 
 
 func select_reward(index: int) -> void:
+	InteractionSfx.reward(self)
 	reward_selected.emit(index)
 
 

@@ -2046,6 +2046,7 @@ func rival_shoot() -> void:
 
 ## The shot: a violent, close blast (sfx_disparo.py), never twice exactly the same.
 const GUNSHOT := preload("res://assets/sfx/gunshot.wav")
+const GUNSHOT_VOLUME_DB := -14.0
 var _shot_player: AudioStreamPlayer
 
 
@@ -2055,7 +2056,7 @@ func _gunshot() -> void:
 		_shot_player.stream = GUNSHOT
 		add_child(_shot_player)
 	_shot_player.pitch_scale = _rng.randf_range(0.9, 1.05)
-	_shot_player.volume_db = 0.0
+	_shot_player.volume_db = GUNSHOT_VOLUME_DB
 	_shot_player.play()
 	_muzzle_fx()
 

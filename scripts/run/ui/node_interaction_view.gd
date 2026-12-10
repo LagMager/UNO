@@ -9,6 +9,7 @@ signal interaction_finished(pending_encounter: EncounterData)
 ## The shop's stock, gold or health changed (a purchase was made).
 signal shop_changed
 
+const InteractionSfx = preload("res://scripts/audio/interaction_sfx.gd")
 const RewardSystem = preload("res://scripts/game/reward_system.gd")
 
 var _run_state: RunState = null
@@ -51,6 +52,8 @@ func open_safe_room(run_state: RunState, rest_data: RestSiteData) -> void:
 	rest_btn.text = "Descansar — Recupera %d de vida" % data.heal_amount
 	rest_btn.pressed.connect(func() -> void:
 		var healed: int = _run_state.modify_health(data.heal_amount)
+		if healed > 0:
+			InteractionSfx.rest(self)
 		_show_feedback("Recuperaste %d de vida." % healed)
 		_disable_all_options()
 		_refresh_stats()
@@ -65,6 +68,7 @@ func open_safe_room(run_state: RunState, rest_data: RestSiteData) -> void:
 		upgrade_btn.pressed.connect(func() -> void:
 			var upgraded: Card = _run_state.player_deck.upgrade_first_unupgraded()
 			if upgraded != null:
+				InteractionSfx.rest(self)
 				_show_feedback("¡Carta mejorada: %s!" % upgraded.get_label())
 			else:
 				_show_feedback("Todas las cartas de tu baraja ya están mejoradas.")
@@ -224,6 +228,7 @@ func _on_shop_buy_card(index: int) -> void:
 	_run_state.modify_gold(-_active_shop_data.base_card_price)
 	_run_state.player_deck.add_card(card)
 	_shop_purchased_indices.append(index)
+	InteractionSfx.purchase(self)
 	_show_feedback("¡Compraste %s!" % card.get_label())
 	_render_shop_options(_active_shop_data)
 
@@ -233,6 +238,8 @@ func _on_shop_heal() -> void:
 		return
 	_run_state.modify_gold(-_active_shop_data.heal_price)
 	var healed: int = _run_state.modify_health(_active_shop_data.heal_amount)
+	if healed > 0:
+		InteractionSfx.purchase(self)
 	_show_feedback("Recuperaste %d de vida." % healed)
 	_render_shop_options(_active_shop_data)
 

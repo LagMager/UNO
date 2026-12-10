@@ -1718,7 +1718,7 @@ func _your_shot(power: float, silver: bool) -> void:
 		return
 	Engine.time_scale = duel.base_time_scale
 	# BANG
-	duel._sfx(duel.GUNSHOT, 0.0, 1.0 if not silver else 1.12)
+	duel._sfx(duel.GUNSHOT, duel.GUNSHOT_VOLUME_DB, 1.0 if not silver else 1.12)
 	duel.impact(1.8 * power, Vector3(0, 0, -1))
 	duel.hitstop(0.16 + 0.05 * power)
 	duel.shake(1.4 * power)
