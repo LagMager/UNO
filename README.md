@@ -2,7 +2,7 @@
 
 A Godot 4.7 project for a simple UNO game.
 
-![The duel against the Devil: your silver bullet aimed at him](docs/screenshot.jpg)
+![The duel against the Devil at his table](docs/screenshot.jpg)
 
 ## Project layout
 
